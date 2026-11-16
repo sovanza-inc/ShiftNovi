@@ -13,7 +13,8 @@
     "db:studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "zk:sim": "tsx scripts/zk-sim.ts"
+    "zk:sim": "tsx scripts/zk-sim.ts",
+    "shots": "tsx scripts/shots.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -39,6 +40,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "puppeteer-core": "^25.17.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

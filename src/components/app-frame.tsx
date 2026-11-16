@@ -120,6 +120,7 @@ function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/exce
           )}
         </>
       )}
+      {!showFilters && <span className="hidden text-[11px] text-subtle sm:inline">Australia/Sydney</span>}
       <Link href={bellHref} aria-label="Notifications" className="flex size-10 items-center justify-center rounded-md text-ink hover:bg-white">
         <Bell className="size-5" strokeWidth={1.75} />
       </Link>

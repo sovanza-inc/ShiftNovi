@@ -21,6 +21,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   );
 }
 
+/** "Acme Cleaning Pty Ltd" -> "Acme Cleaning" for the narrow workspace card. */
+const shortName = (name: string) => name.replace(/\s+(Pty\.?\s+Ltd\.?|Ltd\.?|Limited)$/i, "");
+
 const roleTitle = { admin: "Workspace admin", manager: "Workspace manager", employee: "Employee" } as const;
 
 // Reads the session, so it lives inside the Suspense boundary (Cache Components).
@@ -38,7 +41,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       <AppFrame
         sidebar={{
           groups: navFor("employee"),
-          workspace: { name: active.tenantName, subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
+          workspace: { name: shortName(active.tenantName), subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
           footer: <UserFooter name={user.name} subtitle={me?.site ? `Employee · ${me.site}` : "Employee"} photoUrl={me?.photoUrl ?? user.photoUrl} />,
         }}
         topBar={{ showFilters: false, bellHref: "/me" }}
@@ -53,7 +56,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     <AppFrame
       sidebar={{
         groups: navFor(active.role),
-        workspace: { name: active.tenantName, subtitle: `All sites · ${active.role === "admin" ? "Admin" : "Manager"}` },
+        workspace: { name: shortName(active.tenantName), subtitle: `All sites · ${active.role === "admin" ? "Admin" : "Manager"}` },
         counts: { exceptions: overview.exceptions.length },
         footer: <UserFooter name={user.name} subtitle={roleTitle[active.role]} photoUrl={user.photoUrl} />,
       }}

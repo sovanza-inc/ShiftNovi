@@ -23,15 +23,15 @@ export function PunchTable({ rows, empty = "No punches yet today." }: { rows: Ro
   if (!rows.length) return <p className="px-5 py-10 text-center text-sm text-muted">{empty}</p>;
 
   return (
-    <table className="w-full text-sm whitespace-nowrap">
+    <table className="w-full text-xs whitespace-nowrap">
       <thead>
-        <tr className="border-b border-line bg-canvas/60 text-left text-xs font-medium text-muted">
-          <th className="px-5 py-2.5">Employee</th>
-          <th className="px-3 py-2.5">Site</th>
-          <th className="px-3 py-2.5">Time</th>
-          <th className="px-3 py-2.5">Event</th>
-          <th className="px-3 py-2.5">Source</th>
-          <th className="px-5 py-2.5">Verification</th>
+        <tr className="bg-table-head text-left text-[10px] leading-4 text-faint">
+          <th className="h-8 px-4 font-medium">Employee</th>
+          <th className="px-3 font-medium">Site</th>
+          <th className="px-3 font-medium">Time</th>
+          <th className="px-3 font-medium">Event</th>
+          <th className="px-3 font-medium">Source</th>
+          <th className="h-8 px-4 font-medium">Verification</th>
         </tr>
       </thead>
       <tbody>
@@ -39,13 +39,13 @@ export function PunchTable({ rows, empty = "No punches yet today." }: { rows: Ro
           const name = r.firstName ? `${r.firstName} ${r.lastName}` : `Unmapped terminal user ${r.devicePin ?? ""}`;
           const Icon = r.source === "terminal" ? (r.verifyMode && verifyIcon[r.verifyMode]) || ScanFace : Smartphone;
           return (
-            <tr key={r.id} className="border-b border-line last:border-0">
-              <td className="px-5 py-3">
+            <tr key={r.id} className="h-12 border-b border-line-soft last:border-0">
+              <td className="px-4">
                 <div className="flex items-center gap-3">
                   <Avatar name={name} />
                   <div>
-                    <p className="font-medium">{name}</p>
-                    <p className="text-xs text-muted">{r.jobTitle ?? "—"}</p>
+                    <p className="text-[13px] font-medium text-ink">{name}</p>
+                    <p className="text-[11px] text-subtle">{r.jobTitle ?? "—"}</p>
                   </div>
                 </div>
               </td>
