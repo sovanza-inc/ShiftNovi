@@ -1,6 +1,6 @@
 import type { Role } from "./session";
 
-export type NavItem = { href: string; label: string; icon: string; count?: "exceptions" };
+export type NavItem = { href: string; label: string; icon: string; count?: "exceptions" | "leave" };
 export type NavGroup = { label: string; items: NavItem[] };
 
 // Matches Figma "V3 / Sidebar / Manager" and "/ Admin".
@@ -11,7 +11,7 @@ const operations: NavGroup = {
     { href: "/roster", label: "Roster", icon: "calendar" },
     { href: "/timesheets", label: "Timesheets", icon: "clock" },
     { href: "/exceptions", label: "Exceptions", icon: "alert", count: "exceptions" },
-    { href: "/leave", label: "Leave", icon: "calendar-check" },
+    { href: "/leave", label: "Leave", icon: "calendar-check", count: "leave" },
   ],
 };
 const insights: NavGroup = {

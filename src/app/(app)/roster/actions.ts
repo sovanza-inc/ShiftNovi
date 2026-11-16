@@ -1,11 +1,11 @@
 "use server";
 
-import { and, eq, gt, gte, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, lt, lte } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { withTenant } from "@/db";
-import { auditLog, employees, shifts, sites } from "@/db/schema";
+import { auditLog, employees, leaveRequests, shifts, sites } from "@/db/schema";
 import { DEFAULT_TZ, zonedToUtc } from "@/lib/format";
 import { addDays, shiftTimes } from "@/lib/roster";
 import { requireRole } from "@/lib/session";
@@ -55,6 +55,11 @@ export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<
         .from(shifts)
         .where(and(eq(shifts.employeeId, v.employeeId), lt(shifts.startsAt, times.endsAt), gt(shifts.endsAt, times.startsAt)));
       if (clash.some((c) => c.id !== v.id)) return { error: "This person already has a shift that overlaps these times." };
+      const away = await tx
+        .select({ partDay: leaveRequests.partDay })
+        .from(leaveRequests)
+        .where(and(eq(leaveRequests.employeeId, v.employeeId), eq(leaveRequests.status, "approved"), lte(leaveRequests.startDate, v.day), gte(leaveRequests.endDate, v.day)));
+      if (away.some((l) => !l.partDay)) return { error: "This person is on approved leave that day. Roster someone else or make it an open shift." };
     }
 
     const values = { siteId: site.id, employeeId: v.employeeId || null, ...times, breakMinutes: v.breakMinutes, role: v.role || null, status: "draft" as const };

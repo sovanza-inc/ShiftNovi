@@ -153,11 +153,16 @@ async function main() {
     let forgotDay = addDays(today, -2);
     while ([0, 6].includes(new Date(`${forgotDay}T12:00:00Z`).getUTCDay())) forgotDay = addDays(forgotDay, -1);
 
+    // Mia took approved personal leave last Wednesday, so she has no shift or punches that day.
+    const weekday = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
+    const miaLeaveDay = addDays(today, -((weekday(today) + 6) % 7) - 5);
+
     for (let day = PERIOD_ANCHOR; day <= addDays(today, 6); day = addDays(day, 1)) {
       const weekday = new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 Sun … 6 Sat
       PEOPLE.forEach((p, i) => {
         const works = (weekday >= 1 && weekday <= 5) || (weekday === 6 && p.saturdays);
         if (!works) return;
+        if (p.first === "Mia" && day === miaLeaveDay) return;
         const site = siteOf[p.site];
         const startMin = p.start * 60;
         const endMin = startMin + 8 * 60;
@@ -211,6 +216,48 @@ async function main() {
       role: "Cleaner",
       status: "published",
     });
+    // Leave types (L5), demo balances (payroll isn't connected yet) and requests in every state.
+    const [annual, personal, unpaid, lsl] = await tx
+      .insert(s.leaveTypes)
+      .values([
+        { tenantId: tenant.id, name: "Annual leave", payrollCode: "ANNUAL", sortOrder: 1 },
+        { tenantId: tenant.id, name: "Personal/carer's leave", payrollCode: "PERSONAL", sortOrder: 2 },
+        { tenantId: tenant.id, name: "Unpaid leave", paid: false, tracksBalance: false, payrollCode: "UNPAID", sortOrder: 3 },
+        { tenantId: tenant.id, name: "Long service leave", payrollCode: "LSL", sortOrder: 4 },
+        { tenantId: tenant.id, name: "Compassionate leave", tracksBalance: false, payrollCode: "COMPASSIONATE", sortOrder: 5 },
+      ])
+      .returning();
+    await tx.insert(s.leaveBalances).values(
+      emps.flatMap((e) => [
+        { tenantId: tenant.id, employeeId: e.id, leaveTypeId: annual.id, hours: (20 + Math.round(rand() * 900) / 10).toFixed(2), source: "demo", updatedAt: new Date(now.getTime() - 2 * 3600_000) },
+        { tenantId: tenant.id, employeeId: e.id, leaveTypeId: personal.id, hours: (10 + Math.round(rand() * 500) / 10).toFixed(2), source: "demo", updatedAt: new Date(now.getTime() - 2 * 3600_000) },
+        { tenantId: tenant.id, employeeId: e.id, leaveTypeId: lsl.id, hours: "0.00", source: "demo", updatedAt: new Date(now.getTime() - 2 * 3600_000) },
+      ]),
+    );
+    const nextWeekday = (d: string) => {
+      while ([0, 6].includes(weekday(d))) d = addDays(d, 1);
+      return d;
+    };
+    const emp = (first: string) => emps[PEOPLE.findIndex((p) => p.first === first)];
+    const liamStart = nextWeekday(addDays(today, 2));
+    const liamEnd = nextWeekday(addDays(liamStart, 1));
+    const avaDay = nextWeekday(addDays(today, 1));
+    const sarahStart = nextWeekday(addDays(today, 14));
+    const hoursOf = (start: string, end: string) => {
+      let n = 0;
+      for (let d = start; d <= end; d = addDays(d, 1)) if (![0, 6].includes(weekday(d))) n += 7.5;
+      return n.toFixed(2);
+    };
+    const decided = { decidedBy: priya.id, decidedAt: new Date(now.getTime() - 26 * 3600_000) };
+    await tx.insert(s.leaveRequests).values([
+      { tenantId: tenant.id, employeeId: emp("Liam").id, leaveTypeId: annual.id, startDate: liamStart, endDate: liamEnd, hours: hoursOf(liamStart, liamEnd), note: "Family wedding" },
+      { tenantId: tenant.id, employeeId: emp("Ava").id, leaveTypeId: personal.id, startDate: avaDay, endDate: avaDay, hours: "7.50", note: "Personal commitment" },
+      { tenantId: tenant.id, employeeId: emp("Noah").id, leaveTypeId: unpaid.id, startDate: nextMonday, endDate: nextMonday, hours: "7.50", note: "University exam" },
+      { tenantId: tenant.id, employeeId: emp("Sarah").id, leaveTypeId: annual.id, startDate: sarahStart, endDate: addDays(sarahStart, 1), hours: hoursOf(sarahStart, addDays(sarahStart, 1)), note: "Long weekend away", status: "approved" as const, ...decided, decisionComment: "Enjoy!" },
+      { tenantId: tenant.id, employeeId: emp("Mia").id, leaveTypeId: personal.id, startDate: miaLeaveDay, endDate: miaLeaveDay, hours: "7.50", note: "Unwell", status: "approved" as const, ...decided },
+      { tenantId: tenant.id, employeeId: emp("Emma").id, leaveTypeId: annual.id, startDate: liamStart, endDate: liamStart, hours: "7.50", note: "Appointment", status: "declined" as const, ...decided, decisionComment: "Liam is already off that day. Could you take the following Monday?" },
+    ]);
+
     console.log(`Seeded ${shiftRows.length} shifts and ${punchRows.length} punches (today in Sydney: ${today}, midnight ${startOfToday(TZ).toISOString()}).`);
   });
 

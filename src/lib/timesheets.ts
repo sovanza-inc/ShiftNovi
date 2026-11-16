@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
 import { auditLog, devices, employees, payPeriodLocks, punches, shifts, sites, tenants, timesheetApprovals, users } from "@/db/schema";
 import { DEFAULT_TZ, zonedToUtc } from "./format";
+import { leaveBetween } from "./leave";
 import { addDays, ymdIn } from "./roster";
 import { calcTimesheet, type TimesheetCalc } from "./timesheet-calc";
 import { type PayPeriod, payPeriodAt } from "./workforce";
@@ -119,7 +120,7 @@ export async function employeeTimesheet(tx: Tx, tenantId: string, employeeId: st
   if (!employee) return null;
   const { period, ended, prev, next } = await resolvePeriod(tx, tenantId, opts.period, now);
   const key = timesheetKey(employeeId, period.startYmd);
-  const [site, punchRows, shiftRows, [approval], [lock], activity] = await sequential([
+  const [site, punchRows, shiftRows, [approval], [lock], activity, leave] = await sequential([
     employee.siteId ? tx.select().from(sites).where(eq(sites.id, employee.siteId)) : Promise.resolve([]),
     tx
       .select({ ...punchCols, device: devices.name })
@@ -149,6 +150,7 @@ export async function employeeTimesheet(tx: Tx, tenantId: string, employeeId: st
       .where(and(eq(auditLog.entity, "timesheet"), eq(auditLog.entityId, key)))
       .orderBy(desc(auditLog.createdAt))
       .limit(5),
+    leaveBetween(tx, period.startYmd, addDays(period.startYmd, period.days - 1), { employeeId }),
   ]);
   const editorIds = [...new Set(punchRows.map((p) => p.editedBy).filter((x): x is string => !!x))];
   const editors = editorIds.length ? await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, editorIds)) : [];
@@ -170,6 +172,7 @@ export async function employeeTimesheet(tx: Tx, tenantId: string, employeeId: st
     calc,
     punches: punchRows.map((p) => ({ ...p, editor: editors.find((u) => u.id === p.editedBy)?.name ?? null, afterLock: !!lock && p.createdAt > lock.lockedAt })),
     shifts: shiftRows,
+    leave: leave.filter((l) => l.status === "approved"),
     activity,
   };
 }

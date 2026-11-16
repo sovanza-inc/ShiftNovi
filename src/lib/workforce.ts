@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
 import { cache } from "react";
 import { sequential, type Tx, withTenant } from "@/db";
-import { devices, employees, punches, shifts, sites, tenants } from "@/db/schema";
+import { devices, employees, leaveRequests, punches, shifts, sites, tenants } from "@/db/schema";
 import { deviceHealth } from "./devices";
 import { DEFAULT_TZ, zonedToUtc } from "./format";
 
@@ -87,7 +87,7 @@ export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId
   const today = ymdIn(now, tz);
   const siteFilter = opts.siteId ? eq(punches.siteId, opts.siteId) : undefined;
 
-  const [siteRows, staff, punchRows, shiftRows, deviceRows] = await sequential([
+  const [siteRows, staff, punchRows, shiftRows, deviceRows, pendingLeave] = await sequential([
     tx.select().from(sites).orderBy(asc(sites.name)),
     tx.select().from(employees),
     tx
@@ -99,6 +99,7 @@ export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId
       .from(shifts)
       .where(and(gte(shifts.startsAt, prevStart), lt(shifts.startsAt, period.end), eq(shifts.status, "published"), opts.siteId ? eq(shifts.siteId, opts.siteId) : undefined)),
     tx.select({ id: devices.id, name: devices.name, status: devices.status, lastSeenAt: devices.lastSeenAt, siteId: devices.siteId }).from(devices),
+    tx.select({ id: leaveRequests.id }).from(leaveRequests).where(eq(leaveRequests.status, "pending")),
   ]);
 
   const staffById = new Map(staff.map((e) => [e.id, e]));
@@ -247,6 +248,7 @@ export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId
     newExceptionsToday: newToday,
     insights,
     terminals,
+    pendingLeave: pendingLeave.length,
     sites: siteRows.map((s) => ({ id: s.id, name: s.name })),
   };
 }

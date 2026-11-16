@@ -3,6 +3,7 @@ import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
 import { employees, shifts, sites, teams } from "@/db/schema";
 import { DEFAULT_TZ, zonedToUtc } from "./format";
+import { leaveBetween } from "./leave";
 
 const DAY = 86400_000;
 
@@ -33,7 +34,7 @@ export function shiftTimes(day: string, start: string, end: string, tz: string) 
 export async function rosterWeek(tx: Tx, weekStart: string, siteId?: string) {
   const from = zonedToUtc(`${weekStart} 00:00:00`, DEFAULT_TZ)!;
   const to = new Date(from.getTime() + 7 * DAY);
-  const [siteRows, teamRows, staff, weekShifts] = await sequential([
+  const [siteRows, teamRows, staff, weekShifts, leave] = await sequential([
     tx.select().from(sites).orderBy(asc(sites.name)),
     tx.select().from(teams).orderBy(asc(teams.name)),
     tx
@@ -46,6 +47,7 @@ export async function rosterWeek(tx: Tx, weekStart: string, siteId?: string) {
       .from(shifts)
       .where(and(gte(shifts.startsAt, from), lt(shifts.startsAt, to), siteId ? eq(shifts.siteId, siteId) : undefined))
       .orderBy(asc(shifts.startsAt)),
+    leaveBetween(tx, weekStart, addDays(weekStart, 6), { siteId }),
   ]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const assigned = weekShifts.filter((s) => s.employeeId);
@@ -61,6 +63,7 @@ export async function rosterWeek(tx: Tx, weekStart: string, siteId?: string) {
     teams: teamRows,
     staff,
     shifts: weekShifts,
+    leave,
     open,
     rostered,
     weeklyBudget,

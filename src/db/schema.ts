@@ -259,6 +259,68 @@ export const payPeriodLocks = pgTable(
   (t) => [uniqueIndex("pay_period_locks_uq").on(t.tenantId, t.periodStart)],
 );
 
+export const leaveStatusEnum = pgEnum("leave_status", ["pending", "approved", "declined", "cancelled"]);
+
+// L5: leave types a workspace offers. payrollCode maps to the provider's leave type for export (I7).
+export const leaveTypes = pgTable("leave_types", {
+  id: id(),
+  tenantId: tenantId(),
+  name: text("name").notNull(),
+  paid: boolean("paid").notNull().default(true),
+  // Unpaid and similar types have no balance to check.
+  tracksBalance: boolean("tracks_balance").notNull().default(true),
+  payrollCode: text("payroll_code"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+// L1 / L3: a request for one or more days. Single-day requests can be part-day (hours).
+export const leaveRequests = pgTable(
+  "leave_requests",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    leaveTypeId: uuid("leave_type_id")
+      .notNull()
+      .references(() => leaveTypes.id, { onDelete: "restrict" }),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    // Hours requested, worked out from the roster when submitted (or entered for a part day).
+    hours: numeric("hours", { precision: 6, scale: 2 }).notNull(),
+    partDay: boolean("part_day").notNull().default(false),
+    note: text("note"),
+    status: leaveStatusEnum("status").notNull().default("pending"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionComment: text("decision_comment"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("leave_requests_tenant_dates_idx").on(t.tenantId, t.startDate)],
+);
+
+// Balances are read from the payroll provider (no accruals in ShiftNovi). source says where the figure came from.
+export const leaveBalances = pgTable(
+  "leave_balances",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    leaveTypeId: uuid("leave_type_id")
+      .notNull()
+      .references(() => leaveTypes.id, { onDelete: "cascade" }),
+    hours: numeric("hours", { precision: 7, scale: 2 }).notNull(),
+    source: text("source").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("leave_balances_uq").on(t.tenantId, t.employeeId, t.leaveTypeId)],
+);
+
 // Commands queued for a PUSH terminal, handed out on its next getrequest poll.
 export const deviceCommands = pgTable("device_commands", {
   id: id(),

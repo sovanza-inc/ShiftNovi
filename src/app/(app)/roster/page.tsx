@@ -152,8 +152,22 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                     </td>
                     {r.days.map((d, i) => {
                       const cell = byCell(e.id, d);
+                      const away = r.leave.filter((l) => l.employeeId === e.id && l.startDate <= d && l.endDate >= d);
                       return (
                         <td key={d} className={cn("p-1.5 align-top", i >= 5 && "bg-canvas/60")}>
+                          {away.map((l) => (
+                            <span
+                              key={l.id}
+                              className={cn(
+                                "mb-1 block rounded-md px-2 py-1.5 text-[10px] leading-4 font-medium",
+                                l.status === "approved" ? "bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fdf1d3_6px_12px)] text-warning" : "border border-dashed border-warning/50 text-warning",
+                              )}
+                            >
+                              {l.type}
+                              {l.partDay && ` · ${Number(l.hours)} h`}
+                              {l.status === "pending" && " · pending"}
+                            </span>
+                          ))}
                           {cell.map((s) => (
                             <Link
                               key={s.id}
@@ -172,7 +186,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                               <span className="block text-[10px] text-faint">{s.status === "draft" ? <b className="font-medium text-primary">Draft change</b> : `${s.breakMinutes} min break`}</span>
                             </Link>
                           ))}
-                          {cell.length === 0 && (
+                          {cell.length === 0 && !away.some((l) => l.status === "approved" && !l.partDay) && (
                             <Link href={q({ shift: "new", day: d, employee: e.id })} scroll={false} className="flex h-12 items-center justify-center rounded-md text-faint hover:bg-pale hover:text-primary" aria-label={`Add shift for ${e.firstName} on ${d}`}>
                               <Plus className="size-3.5 opacity-0 transition [tr:hover_&]:opacity-100" />
                             </Link>
@@ -219,8 +233,10 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-line bg-white" /> Published shift</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-primary bg-pale" /> Draft change</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-warning/40 bg-warning-soft" /> Open shift</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,#fffaeb_0_2px,#fdf1d3_2px_4px)]" /> Approved leave</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-dashed border-warning/60" /> Pending leave</span>
         <span className="flex-1" />
-        All times Australia/Sydney · Leave appears here once leave requests are built
+        All times Australia/Sydney
       </p>
 
       {editing && (editing === "new" || editShift) && (

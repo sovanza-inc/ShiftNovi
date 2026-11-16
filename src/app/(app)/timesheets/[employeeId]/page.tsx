@@ -5,6 +5,7 @@ import { Avatar, Badge, buttonClass, Card, cn, Kpi } from "@/components/ui";
 import { withTenant } from "@/db";
 import { DEFAULT_TZ, fmtTime, punchTypeLabel, verifyLabel } from "@/lib/format";
 import { addDays, ymdIn } from "@/lib/roster";
+import { isWeekend } from "@/lib/leave-calc";
 import { requireRole } from "@/lib/session";
 import { type EmployeeTimesheet, employeeTimesheet } from "@/lib/timesheets";
 import type { TsException } from "@/lib/timesheet-calc";
@@ -54,7 +55,9 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
 
   // Timeline: every day with punches or a rostered shift.
   const flagged = new Set(ts.calc.exceptions.flatMap((x) => ("punchIds" in x ? x.punchIds : [x.punchId])));
-  const dayKeys = [...new Set([...ts.punches.map((p) => ymdIn(p.punchedAt)), ...ts.shifts.map((s) => ymdIn(s.startsAt))])].sort();
+  const leaveOn = (d: string) => ts.leave.find((l) => l.startDate <= d && l.endDate >= d);
+  const leaveDays = Array.from({ length: ts.period.days }, (_, i) => addDays(period, i)).filter((d) => leaveOn(d) && !isWeekend(d));
+  const dayKeys = [...new Set([...ts.punches.map((p) => ymdIn(p.punchedAt)), ...ts.shifts.map((s) => ymdIn(s.startsAt)), ...leaveDays])].sort();
   const days = dayKeys
     .map((d) => ({ ymd: d, calc: ts.calc.days.find((x) => x.ymd === d), punches: ts.punches.filter((p) => ymdIn(p.punchedAt) === d), shifts: ts.shifts.filter((s) => ymdIn(s.startsAt) === d) }))
     .filter((d) => view === "all" || d.calc?.missingOut || d.punches.some((p) => flagged.has(p.id)) || ts.calc.exceptions.some((x) => "day" in x && x.day === d.ymd));
@@ -163,7 +166,7 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
                     </span>
                   )}
                   <span className="flex-1" />
-                  <DaySummary calc={d.calc} hasPunches={d.punches.some((p) => !p.voidedAt)} past={d.ymd < today} q={q} ymd={d.ymd} editable={editable} />
+                  <DaySummary leave={leaveOn(d.ymd)} calc={d.calc} hasPunches={d.punches.some((p) => !p.voidedAt)} past={d.ymd < today} q={q} ymd={d.ymd} editable={editable} />
                 </div>
                 <ul>
                   {d.punches.map((p) => {
@@ -349,9 +352,10 @@ function PunchBadge({ p, flagged }: { p: TimelinePunch; flagged: boolean }) {
   return <Badge tone="success">Verified</Badge>;
 }
 
-function DaySummary({ calc, hasPunches, past, q, ymd, editable }: { calc?: { worked: number; ordinary: number; overtime: number; missingOut: boolean; inProgress: boolean; autoBreak: boolean; rostered: number }; hasPunches: boolean; past: boolean; q: (x?: Record<string, string>) => string; ymd: string; editable: boolean }) {
+function DaySummary({ leave, calc, hasPunches, past, q, ymd, editable }: { leave?: { type: string; partDay: boolean; hours: string }; calc?: { worked: number; ordinary: number; overtime: number; missingOut: boolean; inProgress: boolean; autoBreak: boolean; rostered: number }; hasPunches: boolean; past: boolean; q: (x?: Record<string, string>) => string; ymd: string; editable: boolean }) {
   if (calc?.missingOut) return <span className="font-medium text-warning">Missing clock-out</span>;
   if (calc?.inProgress) return <span className="font-medium text-primary">On shift now</span>;
+  if (leave && !hasPunches) return <span className="font-medium text-primary">{leave.type}{leave.partDay ? ` · ${Number(leave.hours)} h` : ""}</span>;
   if (!hasPunches)
     return past ? (
       editable ? (

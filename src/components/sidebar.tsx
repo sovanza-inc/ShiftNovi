@@ -55,7 +55,7 @@ const icons: Record<string, LucideIcon> = {
 export type SidebarProps = {
   groups: NavGroup[];
   workspace: { name: string; subtitle: string };
-  counts?: { exceptions?: number };
+  counts?: { exceptions?: number; leave?: number };
   footer: React.ReactNode;
   onNavigate?: () => void;
 };

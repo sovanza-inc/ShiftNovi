@@ -57,7 +57,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       sidebar={{
         groups: navFor(active.role),
         workspace: { name: shortName(active.tenantName), subtitle: `All sites · ${active.role === "admin" ? "Admin" : "Manager"}` },
-        counts: { exceptions: overview.exceptions.length },
+        counts: { exceptions: overview.exceptions.length, leave: overview.pendingLeave },
         footer: <UserFooter name={user.name} subtitle={roleTitle[active.role]} photoUrl={user.photoUrl} />,
       }}
       topBar={{ periodLabel: overview.period.label, sites: overview.sites }}

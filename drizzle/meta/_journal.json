@@ -57,6 +57,20 @@
       "when": 1794861343138,
       "tag": "0007_timesheets_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794864475747,
+      "tag": "0008_leave",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794864478917,
+      "tag": "0009_leave_rls",
+      "breakpoints": true
     }
   ]
 }
