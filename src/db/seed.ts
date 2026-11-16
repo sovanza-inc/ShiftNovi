@@ -1,0 +1,225 @@
+// Dev seed: one demo workspace (Acme Cleaning) with a login per role, a published roster and
+// realistic punches for the previous and current fortnight. Run: pnpm db:seed
+import { config } from "dotenv";
+config({ path: ".env.local" });
+
+import bcrypt from "bcryptjs";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import { startOfToday, zonedToUtc } from "../lib/format";
+import * as s from "./schema";
+
+const DEV_PASSWORD = "ShiftNovi!2026";
+const TZ = "Australia/Sydney";
+const PERIOD_ANCHOR = "2026-10-26"; // Monday; fortnightly pay periods
+
+type Verify = "face" | "fingerprint" | "card" | "password";
+type Person = {
+  first: string;
+  last: string;
+  title: string;
+  site: "hq" | "parramatta" | "adelaide";
+  start: number; // rostered start hour
+  rate: string;
+  photo?: string;
+  verify: Verify;
+  saturdays?: boolean;
+  lateOften?: boolean;
+};
+
+const PEOPLE: Person[] = [
+  { first: "Sarah", last: "Nguyen", title: "Cleaner", site: "hq", start: 6, rate: "34.50", verify: "face" },
+  { first: "Liam", last: "Nguyen", title: "Supervisor", site: "parramatta", start: 7, rate: "44.00", photo: "/avatars/liam.png", verify: "fingerprint", saturdays: true },
+  { first: "Emma", last: "Wilson", title: "Cleaner", site: "hq", start: 6, rate: "34.50", photo: "/avatars/emma.png", verify: "face" },
+  { first: "Olivia", last: "Patel", title: "Cleaner", site: "adelaide", start: 7, rate: "34.50", photo: "/avatars/olivia.png", verify: "card", lateOften: true },
+  { first: "Noah", last: "Williams", title: "Cleaner", site: "hq", start: 8, rate: "34.50", photo: "/avatars/noah.png", verify: "face" },
+  { first: "Amelia", last: "Chen", title: "Team lead", site: "parramatta", start: 14, rate: "39.00", photo: "/avatars/amelia.png", verify: "face" },
+  { first: "Jack", last: "Thompson", title: "Cleaner", site: "adelaide", start: 14, rate: "34.50", verify: "face" },
+  { first: "Tom", last: "Riley", title: "Cleaner", site: "parramatta", start: 7, rate: "34.50", verify: "card", saturdays: true },
+  { first: "Mia", last: "Patel", title: "Cleaner", site: "adelaide", start: 6, rate: "34.50", verify: "fingerprint" },
+  { first: "Ava", last: "Wilson", title: "Cleaner", site: "hq", start: 14, rate: "34.50", verify: "face" },
+];
+
+/** Deterministic pseudo-random so every seed run produces the same history. */
+function rng(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+}
+
+function sydneyDate(d: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(d);
+}
+
+function addDays(ymd: string, days: number) {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+async function main() {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const db = drizzle(pool, { schema: s });
+  const rand = rng(42);
+  const now = new Date();
+  const today = sydneyDate(now);
+
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.bypass_rls', 'on', true)`);
+    await tx.execute(sql`truncate tenants, users, unknown_devices restart identity cascade`);
+
+    const hash = await bcrypt.hash(DEV_PASSWORD, 10);
+    const [tenant] = await tx
+      .insert(s.tenants)
+      .values({ name: "Acme Cleaning Pty Ltd", slug: "acme-cleaning", planCode: "growth", payPeriodStart: PERIOD_ANCHOR, payPeriodDays: 14 })
+      .returning();
+
+    const [, asad, priya, sarah] = await tx
+      .insert(s.users)
+      .values([
+        { email: "owner@shiftnovi.dev", name: "Platform Owner", passwordHash: hash, isSuperAdmin: true },
+        { email: "asad@acmecleaning.com.au", name: "Asad Khan", passwordHash: hash },
+        { email: "priya@acmecleaning.com.au", name: "Priya Shah", passwordHash: hash, photoUrl: "/avatars/priya.png" },
+        { email: "sarah.nguyen@acmecleaning.com.au", name: "Sarah Nguyen", passwordHash: hash },
+      ])
+      .returning();
+
+    await tx.insert(s.memberships).values([
+      { tenantId: tenant.id, userId: asad.id, role: "admin" },
+      { tenantId: tenant.id, userId: priya.id, role: "manager" },
+      { tenantId: tenant.id, userId: sarah.id, role: "employee" },
+    ]);
+
+    const [hq, parramatta, adelaide] = await tx
+      .insert(s.sites)
+      .values([
+        { tenantId: tenant.id, name: "Head Office", address: "12 Park Street, Sydney NSW 2000", latitude: "-33.873400", longitude: "151.209300", budgetHours: 310 },
+        { tenantId: tenant.id, name: "Parramatta", address: "1 Smith Street, Parramatta NSW 2150", latitude: "-33.815000", longitude: "151.003000", budgetHours: 240 },
+        { tenantId: tenant.id, name: "Adelaide", address: "50 Grenfell Street, Adelaide SA 5000", latitude: "-34.924000", longitude: "138.602000", timezone: "Australia/Adelaide", budgetHours: 240 },
+      ])
+      .returning();
+    const siteOf = { hq, parramatta, adelaide };
+
+    const [crewA, supervisors] = await tx
+      .insert(s.teams)
+      .values([
+        { tenantId: tenant.id, siteId: hq.id, name: "Crew A", managerUserId: priya.id },
+        { tenantId: tenant.id, siteId: parramatta.id, name: "Supervisors", managerUserId: priya.id },
+      ])
+      .returning();
+
+    const emps = await tx
+      .insert(s.employees)
+      .values(
+        PEOPLE.map((p, i) => ({
+          tenantId: tenant.id,
+          userId: p.first === "Sarah" ? sarah.id : null,
+          code: `SN-${String(1452 + i).padStart(5, "0")}`,
+          firstName: p.first,
+          lastName: p.last,
+          jobTitle: p.title,
+          email: `${p.first}.${p.last}@acmecleaning.com.au`.toLowerCase(),
+          siteId: siteOf[p.site].id,
+          teamId: p.title === "Supervisor" ? supervisors.id : crewA.id,
+          hourlyRate: p.rate,
+          photoUrl: p.photo ?? null,
+          startedOn: "2026-03-02",
+        })),
+      )
+      .returning();
+
+    const [frontGate, parraT, lobby] = await tx
+      .insert(s.devices)
+      .values([
+        { tenantId: tenant.id, siteId: hq.id, serialNumber: "CKPG203560142", name: "Head Office · Front gate", model: "SpeedFace-V4L Pro", status: "online", firmware: "ZAM180-NF-Ver1.0.6", lastSeenAt: now, info: { users: "4", faces: "4", fingerprints: "6", records: "1520" } },
+        { tenantId: tenant.id, siteId: parramatta.id, serialNumber: "CKPG203560177", name: "Parramatta · Entry", model: "SpeedFace-V4L Pro", status: "online", firmware: "ZAM180-NF-Ver1.0.6", lastSeenAt: now, info: { users: "3", faces: "3", fingerprints: "5", records: "980" } },
+        { tenantId: tenant.id, siteId: adelaide.id, serialNumber: "AJYS221460033", name: "Adelaide · Lobby", model: "FaceDepot 4A", status: "offline", firmware: "ZLM60-Ver4.2.1", lastSeenAt: new Date(now.getTime() - 3 * 3600_000), info: { users: "3", faces: "3", records: "720" } },
+      ])
+      .returning();
+    const deviceOf = { hq: frontGate, parramatta: parraT, adelaide: lobby };
+
+    await tx.insert(s.deviceUsers).values(
+      emps.map((e, i) => ({ tenantId: tenant.id, deviceId: deviceOf[PEOPLE[i].site].id, pin: String(101 + i), name: `${e.firstName} ${e.lastName}`, employeeId: e.id })),
+    );
+
+    // Published roster and punches from the start of the previous pay period up to now.
+    const shiftRows: (typeof s.shifts.$inferInsert)[] = [];
+    const punchRows: (typeof s.punches.$inferInsert)[] = [];
+    const at = (ymd: string, minutes: number, tz: string) => zonedToUtc(`${ymd} ${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00`, tz)!;
+
+    for (let day = PERIOD_ANCHOR; day <= addDays(today, 6); day = addDays(day, 1)) {
+      const weekday = new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 Sun … 6 Sat
+      PEOPLE.forEach((p, i) => {
+        const works = (weekday >= 1 && weekday <= 5) || (weekday === 6 && p.saturdays);
+        if (!works) return;
+        const site = siteOf[p.site];
+        const startMin = p.start * 60;
+        const endMin = startMin + 8 * 60;
+        const startsAt = at(day, startMin, site.timezone);
+        const endsAt = at(day, endMin, site.timezone);
+        shiftRows.push({ tenantId: tenant.id, employeeId: emps[i].id, siteId: site.id, teamId: emps[i].teamId, startsAt, endsAt, breakMinutes: 30, role: p.title, status: "published" });
+
+        if (day > today) return;
+        const late = p.lateOften && rand() < 0.45;
+        const inMin = startMin + (late ? 10 + Math.floor(rand() * 9) : -6 + Math.floor(rand() * 9));
+        const inAt = at(day, inMin, site.timezone);
+        if (inAt > now) return; // hasn't started yet today
+        const device = deviceOf[p.site];
+        const mobile = p.first === "Sarah";
+        const verify: Verify = p.verify === "card" && rand() < 0.2 ? "face" : p.verify;
+        const punch = (type: "in" | "out", when: Date, minutesOfDay: number) => ({
+          tenantId: tenant.id,
+          employeeId: emps[i].id,
+          deviceId: mobile ? null : device.id,
+          devicePin: mobile ? null : String(101 + i),
+          siteId: site.id,
+          punchedAt: when,
+          type,
+          verifyMode: mobile ? null : verify,
+          source: mobile ? ("mobile" as const) : ("terminal" as const),
+          latitude: mobile ? "-33.873700" : null,
+          longitude: mobile ? "151.209000" : null,
+          accuracyM: mobile ? 12 : null,
+          withinGeofence: mobile ? true : null,
+          dedupeKey: `${mobile ? "mobile" : device.serialNumber}:${101 + i}:${day} ${minutesOfDay}:${type}`,
+        });
+        punchRows.push(punch("in", inAt, inMin));
+
+        const outMin = endMin + Math.floor(rand() * 12);
+        const outAt = at(day, outMin, site.timezone);
+        // Noah forgot to clock out once last week (an open exception).
+        const forgot = p.first === "Noah" && day === addDays(today, -3);
+        if (outAt <= now && !forgot) punchRows.push(punch("out", outAt, outMin));
+      });
+    }
+    await tx.insert(s.shifts).values(shiftRows);
+    // Insert in chunks to keep statements small.
+    for (let i = 0; i < punchRows.length; i += 200) await tx.insert(s.punches).values(punchRows.slice(i, i + 200));
+
+    // A couple of draft changes and one open shift for the roster screen.
+    const nextMonday = addDays(today, ((8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7) || 7);
+    await tx.insert(s.shifts).values({
+      tenantId: tenant.id,
+      siteId: parramatta.id,
+      startsAt: at(nextMonday, 14 * 60, parramatta.timezone),
+      endsAt: at(nextMonday, 22 * 60, parramatta.timezone),
+      role: "Cleaner",
+      status: "published",
+    });
+    console.log(`Seeded ${shiftRows.length} shifts and ${punchRows.length} punches (today in Sydney: ${today}, midnight ${startOfToday(TZ).toISOString()}).`);
+  });
+
+  await pool.end();
+  console.log(`Logins (password ${DEV_PASSWORD}):`);
+  console.log("  super admin  owner@shiftnovi.dev");
+  console.log("  admin        asad@acmecleaning.com.au");
+  console.log("  manager      priya@acmecleaning.com.au");
+  console.log("  employee     sarah.nguyen@acmecleaning.com.au");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

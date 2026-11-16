@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ShiftNovi
 
-## Getting Started
+Workforce management for Australian teams: rostering, attendance (ZKTeco terminals + mobile geofenced clock-in), leave, timesheets and payroll hand-off. Requirements live in `../docs/REQUIREMENTS.md`; screens in the Figma file `d778wM0nNXzHCRFk6tNlMZ`.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Next.js 16** (App Router, Cache Components, `src/proxy.ts`), React 19, Tailwind CSS 4
+- **PostgreSQL 16** with **Drizzle ORM** (`src/db/schema.ts`, migrations in `drizzle/`)
+- **Auth.js v5**, email + password (bcrypt), JWT sessions
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Getting started
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Open the SSH tunnel to the dev database (keep it running; the key only allows this tunnel):
+   ```sh
+   ssh -i ~/.ssh/shiftnovi_dev -N -L 5433:127.0.0.1:5432 root@212.47.79.231
+   ```
+2. Copy `.env.example` to `.env.local` and fill in `DATABASE_URL` and `AUTH_SECRET`.
+3. Install, migrate, seed and run:
+   ```sh
+   pnpm install
+   pnpm db:migrate
+   pnpm db:seed
+   pnpm dev            # http://localhost:3100
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Seeded logins (password `ShiftNovi!2026`, dev only):
 
-## Learn More
+| Role | Email |
+|---|---|
+| Super admin | owner@shiftnovi.dev |
+| Admin | asad@acmecleaning.com.au |
+| Manager | priya@acmecleaning.com.au |
+| Employee | sarah.nguyen@acmecleaning.com.au |
 
-To learn more about Next.js, take a look at the following resources:
+## How it fits together
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Tenant isolation.** Every customer-owned table has `tenant_id` and a Postgres row-level security policy (`drizzle/0001_rls.sql`). Query tenant data only through `withTenant(tenantId, tx => …)`; use `asSystem` only for sign-in, terminal ingestion and the super-admin console.
+- **Who is signed in.** `getContext()` / `requireRole()` / `requireSuperAdmin()` in `src/lib/session.ts`. Admins pass every manager check. `src/proxy.ts` only does an optimistic cookie check.
+- **Cache Components.** Anything that reads the session sits inside a `<Suspense>` boundary (layouts render a `Shell` inside one; `loading.tsx` covers pages).
+- **Terminals (ZKTeco PUSH).** `src/app/iclock/*` implements the terminal side of the protocol in `docs/Attendance PUSH Communication Protocol 20250429.pdf`: handshake (`GET /iclock/cdata`), punches and operation log (`POST /iclock/cdata?table=ATTLOG|OPERLOG|options`), command polling (`/iclock/getrequest`), command results (`/iclock/devicecmd`) and `/iclock/ping`. Parsing is pure and unit-tested in `src/lib/zk/protocol.ts`; database writes are in `src/lib/zk/ingest.ts`. Only registered serial numbers are accepted; others are listed as unknown terminals. The handshake never asks for photos, fingerprints or faces, and card numbers / passwords in user lines are dropped.
+- **Try it without hardware:** `pnpm zk:sim` acts as the Head Office terminal (handshake, users, events, two punches, then polls for commands). `pnpm zk:sim --sn ANY123` shows an unregistered terminal being refused.
+- **Real terminals** need to reach the server over the internet: set the terminal's Cloud Server address to the public host name and port (HTTPS in production).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Script | Does |
+|---|---|
+| `pnpm db:generate` | Create a migration from schema changes |
+| `pnpm db:migrate` | Apply migrations |
+| `pnpm db:seed` | Reset and load the demo workspace |
+| `pnpm db:studio` | Browse the database |
+| `pnpm test` | Unit tests (protocol parser) |
+| `pnpm zk:sim` | Simulated ZKTeco terminal |
+| `pnpm typecheck` / `pnpm lint` / `pnpm build` | Checks |

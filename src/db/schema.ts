@@ -1,0 +1,302 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  customType,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const citext = customType<{ data: string }>({ dataType: () => "citext" });
+
+const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+// Every tenant-owned table carries tenant_id; row-level security (see drizzle/0001_rls.sql) filters on it.
+const tenantId = () =>
+  uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" });
+
+export const roleEnum = pgEnum("role", ["admin", "manager", "employee"]);
+export const tenantStatusEnum = pgEnum("tenant_status", ["active", "suspended", "cancelled"]);
+export const employeeStatusEnum = pgEnum("employee_status", ["active", "invited", "inactive"]);
+// How a terminal reaches us: ZKTeco ADMS "PUSH" straight to our server, or pulled from BioTime Cloud.
+export const deviceConnectionEnum = pgEnum("device_connection", ["push", "biotime"]);
+export const deviceStatusEnum = pgEnum("device_status", ["pending", "online", "delayed", "offline", "blocked"]);
+export const punchSourceEnum = pgEnum("punch_source", ["terminal", "mobile", "web", "manual"]);
+// ZKTeco verify modes collapsed to what the product shows (PUSH protocol Appendix 7).
+export const verifyModeEnum = pgEnum("verify_mode", ["face", "fingerprint", "card", "password", "palm", "other"]);
+// ZKTeco ATTLOG status: 0 check-in, 1 check-out, 2 break-out, 3 break-in, 4 OT-in, 5 OT-out.
+export const punchTypeEnum = pgEnum("punch_type", ["in", "out", "break_start", "break_end", "ot_in", "ot_out", "unspecified"]);
+export const commandStatusEnum = pgEnum("command_status", ["pending", "sent", "done", "failed"]);
+export const consentKindEnum = pgEnum("consent_kind", ["biometric", "location"]);
+export const consentDecisionEnum = pgEnum("consent_decision", ["accepted", "declined", "withdrawn"]);
+
+export const tenants = pgTable("tenants", {
+  id: id(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  timezone: text("timezone").notNull().default("Australia/Sydney"),
+  status: tenantStatusEnum("status").notNull().default("active"),
+  planCode: text("plan_code"),
+  // Pay periods repeat every payPeriodDays from this anchor date (e.g. fortnightly from a Monday).
+  payPeriodStart: date("pay_period_start").notNull().default("2026-10-26"),
+  payPeriodDays: integer("pay_period_days").notNull().default(14),
+  createdAt: createdAt(),
+});
+
+// Users are global (one login can belong to several workspaces); access comes from memberships.
+export const users = pgTable("users", {
+  id: id(),
+  email: citext("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash"),
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  photoUrl: text("photo_url"),
+  mfaSecret: text("mfa_secret"),
+  mfaEnabled: boolean("mfa_enabled").notNull().default(false),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: roleEnum("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("memberships_tenant_user_uq").on(t.tenantId, t.userId)],
+);
+
+export const sites = pgTable("sites", {
+  id: id(),
+  tenantId: tenantId(),
+  name: text("name").notNull(),
+  address: text("address"),
+  latitude: numeric("latitude", { precision: 9, scale: 6 }),
+  longitude: numeric("longitude", { precision: 9, scale: 6 }),
+  radiusM: integer("radius_m").notNull().default(150),
+  // Labour budget for one pay period, in hours.
+  budgetHours: integer("budget_hours"),
+  timezone: text("timezone").notNull().default("Australia/Sydney"),
+  createdAt: createdAt(),
+});
+
+export const teams = pgTable("teams", {
+  id: id(),
+  tenantId: tenantId(),
+  siteId: uuid("site_id").references(() => sites.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  managerUserId: uuid("manager_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const employees = pgTable(
+  "employees",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    code: text("code").notNull(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name").notNull(),
+    email: citext("email"),
+    phone: text("phone"),
+    jobTitle: text("job_title"),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "set null" }),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+    status: employeeStatusEnum("status").notNull().default("active"),
+    payrollExternalId: text("payroll_external_id"),
+    // Ordinary hourly rate in AUD, used for labour cost estimates (payroll holds the real pay calc).
+    hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }),
+    photoUrl: text("photo_url"),
+    startedOn: date("started_on"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("employees_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+export const shiftStatusEnum = pgEnum("shift_status", ["draft", "published"]);
+
+// Rostered shifts (R1). Open shifts have no employee yet.
+export const shifts = pgTable(
+  "shifts",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    siteId: uuid("site_id")
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    breakMinutes: integer("break_minutes").notNull().default(30),
+    role: text("role"),
+    status: shiftStatusEnum("status").notNull().default("draft"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("shifts_tenant_start_idx").on(t.tenantId, t.startsAt)],
+);
+
+export const devices = pgTable("devices", {
+  id: id(),
+  tenantId: tenantId(),
+  siteId: uuid("site_id").references(() => sites.id, { onDelete: "set null" }),
+  // Serial numbers are globally unique: a terminal can only report to one workspace.
+  serialNumber: text("serial_number").notNull().unique(),
+  name: text("name").notNull(),
+  model: text("model"),
+  connection: deviceConnectionEnum("connection").notNull().default("push"),
+  status: deviceStatusEnum("status").notNull().default("pending"),
+  firmware: text("firmware"),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  // PUSH handshake state: ATTLOG / OPERLOG stamps the terminal resumes from, and its reported options.
+  attlogStamp: text("attlog_stamp").notNull().default("0"),
+  operlogStamp: text("operlog_stamp").notNull().default("0"),
+  options: jsonb("options").$type<Record<string, string>>().notNull().default({}),
+  // Latest getrequest INFO: firmware, user / fingerprint / face / record counts, IP.
+  info: jsonb("info").$type<Record<string, string>>().notNull().default({}),
+  pushVersion: text("push_version"),
+  lastIp: text("last_ip"),
+  createdAt: createdAt(),
+});
+
+// Users enrolled on a terminal (PIN), mapped to employees. Read-only: we never write back to terminals.
+export const deviceUsers = pgTable(
+  "device_users",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    pin: text("pin").notNull(),
+    name: text("name"),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("device_users_device_pin_uq").on(t.deviceId, t.pin)],
+);
+
+export const punches = pgTable(
+  "punches",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    deviceId: uuid("device_id").references(() => devices.id, { onDelete: "set null" }),
+    devicePin: text("device_pin"),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "set null" }),
+    punchedAt: timestamp("punched_at", { withTimezone: true }).notNull(),
+    type: punchTypeEnum("type").notNull(),
+    verifyMode: verifyModeEnum("verify_mode"),
+    source: punchSourceEnum("source").notNull(),
+    latitude: numeric("latitude", { precision: 9, scale: 6 }),
+    longitude: numeric("longitude", { precision: 9, scale: 6 }),
+    accuracyM: integer("accuracy_m"),
+    withinGeofence: boolean("within_geofence"),
+    // Same punch arriving twice (terminal re-upload, BioTime re-sync) collapses onto one row.
+    dedupeKey: text("dedupe_key").notNull(),
+    raw: text("raw"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("punches_tenant_dedupe_uq").on(t.tenantId, t.dedupeKey),
+    index("punches_tenant_time_idx").on(t.tenantId, t.punchedAt),
+  ],
+);
+
+// Commands queued for a PUSH terminal, handed out on its next getrequest poll.
+export const deviceCommands = pgTable("device_commands", {
+  id: id(),
+  tenantId: tenantId(),
+  deviceId: uuid("device_id")
+    .notNull()
+    .references(() => devices.id, { onDelete: "cascade" }),
+  // The protocol caps command IDs at 16 alphanumerics, so terminals get this short code, not the uuid.
+  code: text("code").notNull().unique(),
+  command: text("command").notNull(),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  result: jsonb("result").$type<Record<string, string>>(),
+  status: commandStatusEnum("status").notNull().default("pending"),
+  returnCode: integer("return_code"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  doneAt: timestamp("done_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+// Operation log from terminals (OPLOG lines): admin menu access, deleted records, server address changes...
+export const deviceEvents = pgTable(
+  "device_events",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    opCode: integer("op_code").notNull(),
+    operator: text("operator"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    values: jsonb("values").$type<string[]>().notNull().default([]),
+    security: boolean("security").notNull().default(false),
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("device_events_device_dedupe_uq").on(t.deviceId, t.dedupeKey),
+    index("device_events_tenant_time_idx").on(t.tenantId, t.occurredAt),
+  ],
+);
+
+// Terminals that called in with a serial number no workspace has registered. Not tenant data (no RLS).
+export const unknownDevices = pgTable("unknown_devices", {
+  serialNumber: text("serial_number").primaryKey(),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  lastIp: text("last_ip"),
+  pushVersion: text("push_version"),
+  attempts: integer("attempts").notNull().default(1),
+});
+
+export const consentRecords = pgTable("consent_records", {
+  id: id(),
+  tenantId: tenantId(),
+  employeeId: uuid("employee_id")
+    .notNull()
+    .references(() => employees.id, { onDelete: "cascade" }),
+  kind: consentKindEnum("kind").notNull(),
+  noticeVersion: text("notice_version").notNull(),
+  decision: consentDecisionEnum("decision").notNull(),
+  channel: text("channel"),
+  createdAt: createdAt(),
+});
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    // Null for platform-level actions taken by a super admin.
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+    actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    entity: text("entity"),
+    entityId: text("entity_id"),
+    meta: jsonb("meta").$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_log_tenant_time_idx").on(t.tenantId, t.createdAt)],
+);

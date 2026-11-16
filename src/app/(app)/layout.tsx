@@ -1,0 +1,65 @@
+import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AppFrame } from "@/components/app-frame";
+import { ShellFallback } from "@/components/shell-fallback";
+import { UserFooter } from "@/components/user-footer";
+import { withTenant } from "@/db";
+import { employees, sites } from "@/db/schema";
+import { navFor } from "@/lib/nav";
+import { getContext } from "@/lib/session";
+import { getOverview } from "@/lib/workforce";
+
+// Every page here depends on who is signed in, so navigations block on the server by design.
+export const instant = false;
+
+export default function AppLayout({ children }: LayoutProps<"/">) {
+  return (
+    <Suspense fallback={<ShellFallback />}>
+      <Shell>{children}</Shell>
+    </Suspense>
+  );
+}
+
+const roleTitle = { admin: "Workspace admin", manager: "Workspace manager", employee: "Employee" } as const;
+
+// Reads the session, so it lives inside the Suspense boundary (Cache Components).
+async function Shell({ children }: { children: React.ReactNode }) {
+  const { user, active } = await getContext();
+  if (!active) redirect(user.isSuperAdmin ? "/platform" : "/no-access");
+
+  const isStaff = active.role !== "employee";
+
+  if (!isStaff) {
+    const [me] = await withTenant(active.tenantId, (tx) =>
+      tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)),
+    );
+    return (
+      <AppFrame
+        sidebar={{
+          groups: navFor("employee"),
+          workspace: { name: active.tenantName, subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
+          footer: <UserFooter name={user.name} subtitle={me?.site ? `Employee · ${me.site}` : "Employee"} photoUrl={me?.photoUrl ?? user.photoUrl} />,
+        }}
+        topBar={{ showFilters: false, bellHref: "/me" }}
+      >
+        {children}
+      </AppFrame>
+    );
+  }
+
+  const overview = await getOverview(active.tenantId);
+  return (
+    <AppFrame
+      sidebar={{
+        groups: navFor(active.role),
+        workspace: { name: active.tenantName, subtitle: `All sites · ${active.role === "admin" ? "Admin" : "Manager"}` },
+        counts: { exceptions: overview.exceptions.length },
+        footer: <UserFooter name={user.name} subtitle={roleTitle[active.role]} photoUrl={user.photoUrl} />,
+      }}
+      topBar={{ periodLabel: overview.period.label, sites: overview.sites }}
+    >
+      {children}
+    </AppFrame>
+  );
+}
