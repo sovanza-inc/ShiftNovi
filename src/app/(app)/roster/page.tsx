@@ -1,14 +1,323 @@
-import { ComingSoon, PageHeader } from "@/components/ui";
+import { CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Plus, X } from "lucide-react";
+import Link from "next/link";
+import { Avatar, Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { withTenant } from "@/db";
+import { DEFAULT_TZ, fmtTime } from "@/lib/format";
+import { addDays, mondayOf, rosterWeek, shiftHours, ymdIn } from "@/lib/roster";
 import { requireRole } from "@/lib/session";
+import { copyLastWeek, deleteShift, publishWeek } from "./actions";
+import { ShiftForm } from "./shift-form";
 
 export const metadata = { title: "Roster" };
 
-export default async function RosterPage() {
-  await requireRole("manager");
+const dayHead = (ymd: string) => {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  return { wd: new Intl.DateTimeFormat("en-AU", { weekday: "short", timeZone: "UTC" }).format(d).toUpperCase(), n: d.getUTCDate() };
+};
+const rangeLabel = (a: string, b: string) => {
+  const f = (y: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-AU", { ...o, timeZone: "UTC" }).format(new Date(`${y}T12:00:00Z`));
+  return `${f(a, { day: "numeric" })}–${f(b, { day: "numeric", month: "long", year: "numeric" })}`;
+};
+const hhmm = (d: Date) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DEFAULT_TZ }).format(d);
+
+/** Figma R1: weekly roster with budget, open shifts, drafts and coverage; R2 drawer; R3 publish dialog. */
+export default async function RosterPage({ searchParams }: PageProps<"/roster">) {
+  const { active } = await requireRole("manager");
+  const sp = await searchParams;
+  const today = ymdIn(new Date());
+  const week = typeof sp.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? mondayOf(sp.week) : mondayOf(today);
+  const filter = typeof sp.site === "string" && /^[0-9a-f-]{36}$/.test(sp.site) ? sp.site : "";
+  const editing = typeof sp.shift === "string" ? sp.shift : null;
+  const r = await withTenant(active.tenantId, (tx) => rosterWeek(tx, week, filter || undefined));
+
+  const q = (extra: Record<string, string> = {}) => `/roster?${new URLSearchParams({ week, ...(filter ? { site: filter } : {}), ...extra })}`;
+  const siteName = new Map(r.sites.map((s) => [s.id, s.name]));
+  const teamName = new Map(r.teams.map((t) => [t.id, t.name]));
+  const byCell = (employeeId: string | null, day: string) => r.shifts.filter((s) => s.employeeId === employeeId && ymdIn(s.startsAt) === day);
+  const people = r.staff.map((e) => ({ e, hours: r.shifts.filter((s) => s.employeeId === e.id).reduce((n, s) => n + shiftHours(s), 0) }));
+  const editShift = editing && editing !== "new" ? r.shifts.find((s) => s.id === editing) : null;
+  const newDay = typeof sp.day === "string" && r.days.includes(sp.day) ? sp.day : r.days[0];
+  const newEmp = typeof sp.employee === "string" ? sp.employee : "";
+  const empDefault = r.staff.find((e) => e.id === newEmp);
+
   return (
     <>
-      <PageHeader title="Roster" />
-      <ComingSoon title="Weekly roster builder" items={["Weekly drag-and-drop shift builder (R1)", "Hours against budget per day", "Open shifts staff can claim", "Approved leave shown on the roster", "Publish and notify staff by push and email (R3)"]} />
+      <PageHeader
+        title="Team roster"
+        meta={`${rangeLabel(r.days[0], r.days[6])} · Plan the week with confidence.`}
+        actions={
+          <>
+            <form action={copyLastWeek.bind(null, week, filter)}>
+              <button className={buttonClass.secondary}>Copy last week</button>
+            </form>
+            <Link href={q({ publish: "1" })} scroll={false} className={cn(buttonClass.primary, !r.drafts && "pointer-events-none opacity-50")} aria-disabled={!r.drafts}>
+              Publish changes
+            </Link>
+          </>
+        }
+      />
+
+      {sp.published === "1" && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
+          <CircleCheck className="size-4" /> Roster published. Staff on these shifts can see them now.
+        </div>
+      )}
+
+      <Card className="mb-5 grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ["Rostered hours", `${Math.round(r.rostered)} h`, r.weeklyBudget ? `of ${Math.round(r.weeklyBudget)} h budget` : "No budget set", r.weeklyBudget && r.rostered > r.weeklyBudget ? "text-warning" : "text-navy"],
+          ["People rostered", r.peopleRostered, `of ${r.staff.length} active`, "text-navy"],
+          ["Open shifts", r.open.length, "need an employee", r.open.length ? "text-warning" : "text-navy"],
+          ["Draft changes", r.drafts, r.drafts ? "ready to publish" : "all published", "text-navy"],
+        ].map(([label, value, foot, tone]) => (
+          <div key={label as string}>
+            <p className="text-[11px] text-subtle">{label}</p>
+            <p className={cn("text-2xl leading-8 font-semibold", tone as string)}>
+              {value} <span className="text-xs font-normal text-subtle">{foot}</span>
+            </p>
+          </div>
+        ))}
+      </Card>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <form className="flex">
+          <input type="hidden" name="week" value={week} />
+          <select name="site" defaultValue={filter} className="h-9 rounded-md border border-line bg-white px-3 text-xs text-ink" aria-label="Site">
+            <option value="">All sites</option>
+            {r.sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <button className={cn(buttonClass.secondary, "ml-2 h-9 text-xs")}>Apply</button>
+        </form>
+        <span className="flex-1" />
+        <Link href={q({ week: addDays(week, -7) })} aria-label="Previous week" className="rounded-md p-2 text-subtle hover:bg-white">
+          <ChevronLeft className="size-4" />
+        </Link>
+        <Link href={`/roster${filter ? `?site=${filter}` : ""}`} className={cn(buttonClass.secondary, "h-9 text-xs")}>
+          Today
+        </Link>
+        <Link href={q({ week: addDays(week, 7) })} aria-label="Next week" className="rounded-md p-2 text-subtle hover:bg-white">
+          <ChevronRight className="size-4" />
+        </Link>
+        <Link href={q({ shift: "new" })} scroll={false} className={cn(buttonClass.primary, "h-9 text-xs")}>
+          <Plus className="size-4" /> Add shift
+        </Link>
+      </div>
+
+      <Card className="overflow-hidden">
+        {r.staff.length === 0 ? (
+          <EmptyState icon={<CalendarDays className="size-5" />} title="No one to roster" detail="Add employees to this site to start building the roster." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] table-fixed text-xs">
+              <colgroup>
+                <col className="w-52" />
+                {r.days.map((d) => (
+                  <col key={d} />
+                ))}
+              </colgroup>
+              <thead>
+                <tr className="border-b border-line-soft">
+                  <th className="px-4 py-3 text-left text-[13px] font-medium text-ink">
+                    Employees <span className="ml-1 text-[11px] font-normal text-subtle">{r.staff.length}</span>
+                  </th>
+                  {r.days.map((d, i) => {
+                    const h = dayHead(d);
+                    return (
+                      <th key={d} className={cn("py-3 text-center font-medium", i >= 5 && "bg-canvas/60")}>
+                        <span className="block text-[10px] tracking-wider text-faint">{h.wd}</span>
+                        <span className={cn("mx-auto mt-1 flex size-7 items-center justify-center rounded-md text-sm", d === today ? "bg-navy text-white" : "text-ink")}>{h.n}</span>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {people.map(({ e, hours }) => (
+                  <tr key={e.id} className="border-b border-line-soft">
+                    <td className="px-4 py-3">
+                      <span className="flex items-center gap-2.5">
+                        <Avatar name={`${e.firstName} ${e.lastName}`} src={e.photoUrl} size={32} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-medium text-ink">
+                            {e.firstName} {e.lastName}
+                          </span>
+                          <span className="block text-[11px] text-subtle">{e.jobTitle}</span>
+                          <span className="block text-[10px] text-faint">{Math.round(hours)} h scheduled</span>
+                        </span>
+                      </span>
+                    </td>
+                    {r.days.map((d, i) => {
+                      const cell = byCell(e.id, d);
+                      return (
+                        <td key={d} className={cn("p-1.5 align-top", i >= 5 && "bg-canvas/60")}>
+                          {cell.map((s) => (
+                            <Link
+                              key={s.id}
+                              href={q({ shift: s.id })}
+                              scroll={false}
+                              className={cn(
+                                "mb-1 block rounded-md border px-2 py-1.5 leading-4 hover:border-primary",
+                                s.status === "draft" ? "border-primary bg-pale" : "border-line bg-white",
+                                editing === s.id && "ring-2 ring-primary/30",
+                              )}
+                            >
+                              <span className="block text-[12px] font-semibold text-navy">
+                                {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
+                              </span>
+                              <span className="block truncate text-[10px] text-subtle">{filter ? (s.role ?? e.jobTitle) : siteName.get(s.siteId)}</span>
+                              <span className="block text-[10px] text-faint">{s.status === "draft" ? <b className="font-medium text-primary">Draft change</b> : `${s.breakMinutes} min break`}</span>
+                            </Link>
+                          ))}
+                          {cell.length === 0 && (
+                            <Link href={q({ shift: "new", day: d, employee: e.id })} scroll={false} className="flex h-12 items-center justify-center rounded-md text-faint hover:bg-pale hover:text-primary" aria-label={`Add shift for ${e.firstName} on ${d}`}>
+                              <Plus className="size-3.5 opacity-0 transition [tr:hover_&]:opacity-100" />
+                            </Link>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+                <tr className="border-b border-line-soft">
+                  <td className="px-4 py-3 text-[13px] font-medium text-ink">
+                    Open shifts{" "}
+                    <Badge tone={r.open.length ? "warning" : "neutral"} className="ml-1">
+                      {r.open.length}
+                    </Badge>
+                  </td>
+                  {r.days.map((d, i) => (
+                    <td key={d} className={cn("p-1.5 align-top", i >= 5 && "bg-canvas/60")}>
+                      {byCell(null, d).map((s) => (
+                        <Link key={s.id} href={q({ shift: s.id })} scroll={false} className="mb-1 block rounded-md border border-warning/40 bg-warning-soft px-2 py-1.5 leading-4">
+                          <span className="block text-[12px] font-semibold text-warning">
+                            {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
+                          </span>
+                          <span className="block truncate text-[10px] text-warning/80">{s.role ?? "Unassigned"} · Unassigned</span>
+                        </Link>
+                      ))}
+                    </td>
+                  ))}
+                </tr>
+                <tr className="bg-table-head">
+                  <td className="px-4 py-2.5 text-[11px] text-subtle">Daily coverage</td>
+                  {r.coverage.map((n, i) => (
+                    <td key={r.days[i]} className={cn("py-2.5 text-center text-[11px] font-medium", n ? "text-warning" : "text-success")}>
+                      {n ? `${n} open shift${n === 1 ? "" : "s"}` : "Covered"}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <p className="mt-3 flex flex-wrap gap-5 text-[11px] text-subtle">
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-line bg-white" /> Published shift</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-primary bg-pale" /> Draft change</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-warning/40 bg-warning-soft" /> Open shift</span>
+        <span className="flex-1" />
+        All times Australia/Sydney · Leave appears here once leave requests are built
+      </p>
+
+      {editing && (editing === "new" || editShift) && (
+        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={editShift ? "Edit shift" : "Add shift"}>
+          <Link href={q()} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
+          <aside className="relative flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-2xl">
+            <div className="mb-5 flex items-center">
+              <h2 className="text-lg font-semibold">{editShift ? "Edit shift" : "Add shift"}</h2>
+              <span className="flex-1" />
+              <Link href={q()} scroll={false} aria-label="Close" className="rounded-md p-1.5 text-subtle hover:bg-canvas">
+                <X className="size-5" />
+              </Link>
+            </div>
+            {editShift && (
+              <p className="mb-4 text-xs text-subtle">
+                {editShift.status === "draft" ? <Badge tone="info">Draft</Badge> : <Badge tone="success">Published</Badge>}
+                {editShift.teamId ? <span className="ml-2">{teamName.get(editShift.teamId)}</span> : null}
+              </p>
+            )}
+            <ShiftForm
+              week={week}
+              filter={filter}
+              days={r.days.map((d) => {
+                const h = dayHead(d);
+                return { value: d, label: `${h.wd[0]}${h.wd.slice(1).toLowerCase()} ${h.n}` };
+              })}
+              sites={r.sites.map((s) => ({ id: s.id, name: s.name }))}
+              staff={r.staff.map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, siteId: e.siteId }))}
+              initial={
+                editShift
+                  ? {
+                      id: editShift.id,
+                      day: ymdIn(editShift.startsAt),
+                      siteId: editShift.siteId,
+                      employeeId: editShift.employeeId ?? "",
+                      start: hhmm(editShift.startsAt),
+                      end: hhmm(editShift.endsAt),
+                      breakMinutes: editShift.breakMinutes,
+                      role: editShift.role ?? "",
+                    }
+                  : {
+                      day: newDay,
+                      siteId: filter || empDefault?.siteId || r.sites[0]?.id || "",
+                      employeeId: newEmp,
+                      start: "08:00",
+                      end: "16:30",
+                      breakMinutes: 30,
+                      role: empDefault?.jobTitle ?? "",
+                    }
+              }
+            />
+            {editShift && (
+              <form action={deleteShift.bind(null, editShift.id, week, filter)} className="mt-3">
+                <button className="h-10 w-full rounded-md text-[13px] font-medium text-danger hover:bg-danger-soft">Delete shift</button>
+              </form>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {sp.publish === "1" && r.drafts > 0 && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Publish roster changes">
+          <Link href={q()} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
+          <form action={publishWeek.bind(null, week, filter)} className="relative w-full max-w-md rounded-card bg-white p-6 shadow-2xl">
+            <h2 className="text-lg font-semibold">Publish roster changes?</h2>
+            <p className="mt-1 text-xs text-subtle">Your team will see the updated roster after you publish.</p>
+            <dl className="mt-4 rounded-lg border border-line text-xs">
+              {[
+                ["Draft changes", r.drafts],
+                ["Employees in this roster", r.peopleRostered],
+                ["Open shifts", r.open.length ? `${r.open.length} remain unassigned` : "None"],
+              ].map(([k, v]) => (
+                <div key={k as string} className="flex justify-between border-b border-line-soft px-4 py-2.5 last:border-0">
+                  <dt className="text-subtle">{k}</dt>
+                  <dd className="font-medium text-ink">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4 text-[13px] font-semibold">Notify staff</p>
+            <div className="mt-2 flex gap-6 text-xs text-ink">
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="push" defaultChecked className="size-4 accent-[#092d72]" /> Push notification
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="email" defaultChecked className="size-4 accent-[#092d72]" /> Email
+              </label>
+            </div>
+            <p className="mt-2 text-[11px] text-subtle">{r.peopleRostered} employees will be notified.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Link href={q()} scroll={false} className={buttonClass.secondary}>
+                Cancel
+              </Link>
+              <button className={buttonClass.primary}>Publish changes</button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

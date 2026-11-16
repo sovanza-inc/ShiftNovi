@@ -1,0 +1,149 @@
+"use server";
+
+import { and, eq, gt, gte, inArray, lt } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { withTenant } from "@/db";
+import { auditLog, employees, shifts, sites } from "@/db/schema";
+import { DEFAULT_TZ, zonedToUtc } from "@/lib/format";
+import { addDays, shiftTimes } from "@/lib/roster";
+import { requireRole } from "@/lib/session";
+
+export type ShiftFormState = { error?: string };
+
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour times like 08:00.");
+const shiftSchema = z.object({
+  id: z.string().uuid().optional().or(z.literal("")),
+  week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day."),
+  siteId: z.string().uuid("Choose a site."),
+  employeeId: z.string().uuid().optional().or(z.literal("")),
+  start: time,
+  end: time,
+  breakMinutes: z.coerce.number().int().min(0).max(180),
+  role: z.string().trim().max(60).optional(),
+  filter: z.string().optional(),
+});
+
+const back = (week: string, filter?: string) => `/roster?week=${week}${filter ? `&site=${filter}` : ""}`;
+
+/** R2: add or edit a shift. Every change is saved as a draft until the roster is published. */
+export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<ShiftFormState> {
+  const { user, active } = await requireRole("manager");
+  const parsed = shiftSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const v = parsed.data;
+
+  const result = await withTenant(active.tenantId, async (tx) => {
+    const [site] = await tx.select().from(sites).where(eq(sites.id, v.siteId));
+    if (!site) return { error: "Choose a site." };
+    if (v.employeeId) {
+      const [emp] = await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, v.employeeId));
+      if (!emp) return { error: "Choose an employee." };
+    }
+    const times = shiftTimes(v.day, v.start, v.end, site.timezone);
+    if (!times) return { error: "Check the start and end times." };
+    const hours = (times.endsAt.getTime() - times.startsAt.getTime()) / 3600_000;
+    if (hours > 16) return { error: "Shifts can't be longer than 16 hours." };
+    if (v.breakMinutes / 60 >= hours) return { error: "The break is longer than the shift." };
+
+    // Warn about double-booking the same person.
+    if (v.employeeId) {
+      const clash = await tx
+        .select({ id: shifts.id })
+        .from(shifts)
+        .where(and(eq(shifts.employeeId, v.employeeId), lt(shifts.startsAt, times.endsAt), gt(shifts.endsAt, times.startsAt)));
+      if (clash.some((c) => c.id !== v.id)) return { error: "This person already has a shift that overlaps these times." };
+    }
+
+    const values = { siteId: site.id, employeeId: v.employeeId || null, ...times, breakMinutes: v.breakMinutes, role: v.role || null, status: "draft" as const };
+    if (v.id) await tx.update(shifts).set(values).where(eq(shifts.id, v.id));
+    else await tx.insert(shifts).values({ tenantId: active.tenantId, ...values });
+    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: v.id ? "shift.update" : "shift.create", entity: "shift", entityId: v.id || null, meta: { day: v.day, start: v.start, end: v.end } });
+    return null;
+  });
+  if (result) return result;
+  revalidatePath("/roster");
+  redirect(back(v.week, v.filter));
+}
+
+export async function deleteShift(id: string, week: string, filter: string) {
+  const { user, active } = await requireRole("manager");
+  await withTenant(active.tenantId, async (tx) => {
+    await tx.delete(shifts).where(eq(shifts.id, id));
+    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "shift.delete", entity: "shift", entityId: id });
+  });
+  revalidatePath("/roster");
+  redirect(back(week, filter));
+}
+
+function weekRange(week: string) {
+  return { from: zonedToUtc(`${week} 00:00:00`, DEFAULT_TZ)!, to: zonedToUtc(`${addDays(week, 7)} 00:00:00`, DEFAULT_TZ)! };
+}
+
+/** Copy last week's shifts into this week as drafts (skips anything already rostered at the same time). */
+export async function copyLastWeek(week: string, filter: string) {
+  const { user, active } = await requireRole("manager");
+  const prev = weekRange(addDays(week, -7));
+  const cur = weekRange(week);
+  await withTenant(active.tenantId, async (tx) => {
+    const siteCond = filter ? eq(shifts.siteId, filter) : undefined;
+    const source = await tx.select().from(shifts).where(and(gte(shifts.startsAt, prev.from), lt(shifts.startsAt, prev.to), siteCond));
+    const existing = await tx.select().from(shifts).where(and(gte(shifts.startsAt, cur.from), lt(shifts.startsAt, cur.to), siteCond));
+    const key = (s: { employeeId: string | null; startsAt: Date }) => `${s.employeeId}|${s.startsAt.getTime()}`;
+    const taken = new Set(existing.map(key));
+    // Shift by wall-clock week so daylight-saving changes don't move start times.
+    const copies = source
+      .map((s) => {
+        const tz = DEFAULT_TZ;
+        const fmt = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: tz, dateStyle: "short", timeStyle: "short" }).format(d);
+        const [sd, st] = fmt(s.startsAt).split(" ");
+        const [ed, et] = fmt(s.endsAt).split(" ");
+        return {
+          tenantId: active.tenantId,
+          employeeId: s.employeeId,
+          siteId: s.siteId,
+          teamId: s.teamId,
+          startsAt: zonedToUtc(`${addDays(sd, 7)} ${st}:00`, tz)!,
+          endsAt: zonedToUtc(`${addDays(ed, 7)} ${et}:00`, tz)!,
+          breakMinutes: s.breakMinutes,
+          role: s.role,
+          status: "draft" as const,
+        };
+      })
+      .filter((c) => !taken.has(key(c)));
+    if (copies.length) await tx.insert(shifts).values(copies);
+    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "roster.copy_week", entity: "roster", entityId: week, meta: { copied: copies.length } });
+  });
+  revalidatePath("/roster");
+  redirect(back(week, filter));
+}
+
+/** R3: publish every draft in the week. Staff notifications go out through the notification service (next step). */
+export async function publishWeek(week: string, filter: string, form: FormData) {
+  const { user, active } = await requireRole("manager");
+  const { from, to } = weekRange(week);
+  await withTenant(active.tenantId, async (tx) => {
+    const drafts = await tx
+      .select({ id: shifts.id, employeeId: shifts.employeeId })
+      .from(shifts)
+      .where(and(eq(shifts.status, "draft"), gte(shifts.startsAt, from), lt(shifts.startsAt, to), filter ? eq(shifts.siteId, filter) : undefined));
+    if (!drafts.length) return;
+    await tx.update(shifts).set({ status: "published" }).where(inArray(shifts.id, drafts.map((d) => d.id)));
+    await tx.insert(auditLog).values({
+      tenantId: active.tenantId,
+      actorUserId: user.id,
+      action: "roster.publish",
+      entity: "roster",
+      entityId: week,
+      meta: {
+        shifts: drafts.length,
+        people: new Set(drafts.map((d) => d.employeeId).filter(Boolean)).size,
+        notify: [form.get("push") ? "push" : null, form.get("email") ? "email" : null].filter(Boolean).join(", ") || "none",
+      },
+    });
+  });
+  revalidatePath("/roster");
+  redirect(`${back(week, filter)}&published=1`);
+}
