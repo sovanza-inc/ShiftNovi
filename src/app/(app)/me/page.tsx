@@ -41,7 +41,7 @@ export default async function EmployeeHome() {
         .from(shifts)
         .where(and(eq(shifts.employeeId, me.e.id), eq(shifts.status, "published"), gte(shifts.startsAt, period.start), lt(shifts.startsAt, new Date(now.getTime() + 21 * DAY))))
         .orderBy(asc(shifts.startsAt)),
-      tx.select().from(punches).where(and(eq(punches.employeeId, me.e.id), gte(punches.punchedAt, period.start))),
+      tx.select().from(punches).where(and(eq(punches.employeeId, me.e.id), gte(punches.punchedAt, period.start), isNull(punches.voidedAt))),
       tx.select({ id: shifts.id, siteId: shifts.siteId }).from(shifts).where(and(isNull(shifts.employeeId), eq(shifts.status, "published"), gte(shifts.startsAt, now))),
     ]);
     return { me, period, mine, myPunches, open, siteName: new Map(siteRows.map((s) => [s.id, s.name])) };

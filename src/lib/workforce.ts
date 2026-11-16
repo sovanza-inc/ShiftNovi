@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
 import { cache } from "react";
 import { sequential, type Tx, withTenant } from "@/db";
 import { devices, employees, punches, shifts, sites, tenants } from "@/db/schema";
@@ -37,7 +37,7 @@ export function payPeriodAt(anchor: string, days: number, now = new Date(), tz =
   };
 }
 
-type PunchRow = { id: string; employeeId: string | null; siteId: string | null; punchedAt: Date; type: string; verifyMode: string | null; source: string; withinGeofence: boolean | null; devicePin: string | null };
+type PunchRow = { id: string; employeeId: string | null; siteId: string | null; punchedAt: Date; type: string; verifyMode: string | null; source: string; withinGeofence: boolean | null; devicePin: string | null; reviewedAt?: Date | null };
 export type Interval = { employeeId: string; siteId: string | null; start: Date; end: Date | null; day: string };
 
 /** Pair clock-ins with the next clock-out per employee. An unmatched in is still open (on shift or forgotten). */
@@ -91,9 +91,9 @@ export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId
     tx.select().from(sites).orderBy(asc(sites.name)),
     tx.select().from(employees),
     tx
-      .select({ id: punches.id, employeeId: punches.employeeId, siteId: punches.siteId, punchedAt: punches.punchedAt, type: punches.type, verifyMode: punches.verifyMode, source: punches.source, withinGeofence: punches.withinGeofence, devicePin: punches.devicePin })
+      .select({ id: punches.id, employeeId: punches.employeeId, siteId: punches.siteId, punchedAt: punches.punchedAt, type: punches.type, verifyMode: punches.verifyMode, source: punches.source, withinGeofence: punches.withinGeofence, devicePin: punches.devicePin, reviewedAt: punches.reviewedAt })
       .from(punches)
-      .where(and(gte(punches.punchedAt, prevStart), siteFilter)),
+      .where(and(gte(punches.punchedAt, prevStart), isNull(punches.voidedAt), siteFilter)),
     tx
       .select()
       .from(shifts)
@@ -197,9 +197,9 @@ export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId
   const weakByEmp = new Map<string, number>();
   for (const p of punchRows) {
     if (p.punchedAt < weekAgo) continue;
-    if (p.employeeId && (p.verifyMode === "card" || p.verifyMode === "password")) weakByEmp.set(p.employeeId, (weakByEmp.get(p.employeeId) ?? 0) + 1);
+    if (p.employeeId && !p.reviewedAt && (p.verifyMode === "card" || p.verifyMode === "password")) weakByEmp.set(p.employeeId, (weakByEmp.get(p.employeeId) ?? 0) + 1);
     if (!p.employeeId && p.devicePin) exceptions.push({ kind: "unmapped", title: "Unmapped terminal user", detail: `PIN ${p.devicePin} punched but isn't linked to an employee.`, at: p.punchedAt });
-    if (p.source === "mobile" && p.withinGeofence === false) exceptions.push({ kind: "outside_site", title: "Clock-in outside site", detail: `${name(p.employeeId!)} clocked in away from the site boundary.`, employeeId: p.employeeId!, at: p.punchedAt });
+    if (p.source === "mobile" && p.withinGeofence === false && !p.reviewedAt) exceptions.push({ kind: "outside_site", title: "Clock-in outside site", detail: `${name(p.employeeId!)} clocked in away from the site boundary.`, employeeId: p.employeeId!, at: p.punchedAt });
   }
   for (const [employeeId, n] of weakByEmp)
     if (n >= 2) exceptions.push({ kind: "weak_verification", title: `Weak verification · ${name(employeeId)}`, detail: `Card or password used ${n}× this week instead of face or fingerprint.`, employeeId, at: now });

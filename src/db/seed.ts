@@ -149,6 +149,10 @@ async function main() {
     const punchRows: (typeof s.punches.$inferInsert)[] = [];
     const at = (ymd: string, minutes: number, tz: string) => zonedToUtc(`${ymd} ${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00`, tz)!;
 
+    // Noah forgot to clock out on a recent weekday (an open exception in the current pay period).
+    let forgotDay = addDays(today, -2);
+    while ([0, 6].includes(new Date(`${forgotDay}T12:00:00Z`).getUTCDay())) forgotDay = addDays(forgotDay, -1);
+
     for (let day = PERIOD_ANCHOR; day <= addDays(today, 6); day = addDays(day, 1)) {
       const weekday = new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 Sun … 6 Sat
       PEOPLE.forEach((p, i) => {
@@ -189,8 +193,7 @@ async function main() {
 
         const outMin = endMin + Math.floor(rand() * 12);
         const outAt = at(day, outMin, site.timezone);
-        // Noah forgot to clock out once last week (an open exception).
-        const forgot = p.first === "Noah" && day === addDays(today, -3);
+        const forgot = p.first === "Noah" && day === forgotDay;
         if (outAt <= now && !forgot) punchRows.push(punch("out", outAt, outMin));
       });
     }

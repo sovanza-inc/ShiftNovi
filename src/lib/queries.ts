@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, countDistinct, desc, eq, gte } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, gte, isNull } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
 import { devices, employees, punches, sites, unknownDevices } from "@/db/schema";
 
@@ -26,6 +26,7 @@ export function todaysPunches(tx: Tx, since: Date, opts: { limit?: number; emplo
     .where(
       and(
         gte(punches.punchedAt, since),
+        isNull(punches.voidedAt),
         opts.employeeId ? eq(punches.employeeId, opts.employeeId) : undefined,
         opts.deviceId ? eq(punches.deviceId, opts.deviceId) : undefined,
       ),

@@ -212,12 +212,51 @@ export const punches = pgTable(
     // Same punch arriving twice (terminal re-upload, BioTime re-sync) collapses onto one row.
     dedupeKey: text("dedupe_key").notNull(),
     raw: text("raw"),
+    // Timesheet corrections (T4). Device evidence is never changed: an edit voids the original and adds a manual punch.
+    reason: text("reason"),
+    editedBy: uuid("edited_by").references(() => users.id, { onDelete: "set null" }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    replacedById: uuid("replaced_by_id"),
+    // A manager confirmed weak or off-site evidence (card / password, outside the geofence).
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("punches_tenant_dedupe_uq").on(t.tenantId, t.dedupeKey),
     index("punches_tenant_time_idx").on(t.tenantId, t.punchedAt),
   ],
+);
+
+// T5: a manager signed off an employee's hours for one pay period. Any later punch change removes the approval.
+export const timesheetApprovals = pgTable(
+  "timesheet_approvals",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    periodStart: date("period_start").notNull(),
+    hours: numeric("hours", { precision: 7, scale: 2 }).notNull(),
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("timesheet_approvals_uq").on(t.tenantId, t.employeeId, t.periodStart)],
+);
+
+// A locked pay period is read-only: hours are final and ready for payroll.
+export const payPeriodLocks = pgTable(
+  "pay_period_locks",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    lockedBy: uuid("locked_by").references(() => users.id, { onDelete: "set null" }),
+    lockedAt: timestamp("locked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("pay_period_locks_uq").on(t.tenantId, t.periodStart)],
 );
 
 // Commands queued for a PUSH terminal, handed out on its next getrequest poll.
