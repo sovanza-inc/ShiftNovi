@@ -327,6 +327,74 @@ export const invites = pgTable("invites", {
   createdAt: createdAt(),
 });
 
+export const notificationKindEnum = pgEnum("notification_kind", ["approval", "roster", "device", "security", "payroll", "report", "billing", "account"]);
+
+// N1: in-app notifications, one row per recipient. Email and push delivery follow the recipient's preferences (N2).
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: notificationKindEnum("kind").notNull(),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    href: text("href"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user_idx").on(t.tenantId, t.userId, t.createdAt)],
+);
+
+// N2: per-user channel choices, keyed by event (see lib/notify.ts). In-app is always on.
+export const notificationPrefs = pgTable(
+  "notification_prefs",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    prefs: jsonb("prefs").$type<Record<string, { email: boolean; push: boolean }>>().notNull().default({}),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("notification_prefs_uq").on(t.tenantId, t.userId)],
+);
+
+export const reportTypeEnum = pgEnum("report_type", ["timesheet", "attendance", "leave", "labour"]);
+
+// P3: a saved report with optional email schedule. Deliveries run as the owner, so they only include what the owner can see.
+export const reportSchedules = pgTable("report_schedules", {
+  id: id(),
+  tenantId: tenantId(),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  type: reportTypeEnum("type").notNull(),
+  filters: jsonb("filters").$type<Record<string, string>>().notNull().default({}),
+  // "weekly:1" = Mondays, "fortnightly:1" = every second Monday, "none" = saved only.
+  frequency: text("frequency").notNull().default("none"),
+  sendAt: text("send_at").notNull().default("07:00"),
+  recipients: text("recipients").array().notNull().default(sql`'{}'::text[]`),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+// P4: one row per attempted scheduled delivery.
+export const reportDeliveries = pgTable("report_deliveries", {
+  id: id(),
+  tenantId: tenantId(),
+  scheduleId: uuid("schedule_id")
+    .notNull()
+    .references(() => reportSchedules.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  recipients: integer("recipients").notNull().default(0),
+  rows: integer("rows"),
+  error: text("error"),
+  createdAt: createdAt(),
+});
+
 export const leaveStatusEnum = pgEnum("leave_status", ["pending", "approved", "declined", "cancelled"]);
 
 // L5: leave types a workspace offers. payrollCode maps to the provider's leave type for export (I7).

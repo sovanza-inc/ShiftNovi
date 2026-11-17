@@ -4,9 +4,10 @@ import { Suspense } from "react";
 import { AppFrame } from "@/components/app-frame";
 import { ShellFallback } from "@/components/shell-fallback";
 import { UserFooter } from "@/components/user-footer";
-import { withTenant } from "@/db";
+import { sequential, withTenant } from "@/db";
 import { employees, sites } from "@/db/schema";
 import { navFor } from "@/lib/nav";
+import { unreadCount } from "@/lib/notify";
 import { getContext } from "@/lib/session";
 import { getOverview } from "@/lib/workforce";
 
@@ -34,8 +35,8 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const isStaff = active.role !== "employee";
 
   if (!isStaff) {
-    const [me] = await withTenant(active.tenantId, (tx) =>
-      tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)),
+    const [[me], unread] = await withTenant(active.tenantId, (tx) =>
+      sequential([tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)), unreadCount(tx, user.id)]),
     );
     return (
       <AppFrame
@@ -44,14 +45,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
           workspace: { name: shortName(active.tenantName), subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
           footer: <UserFooter name={user.name} subtitle={me?.site ? `Employee · ${me.site}` : "Employee"} photoUrl={me?.photoUrl ?? user.photoUrl} />,
         }}
-        topBar={{ showFilters: false, bellHref: "/me" }}
+        topBar={{ showFilters: false, bellHref: "/me/notifications", unread }}
       >
         {children}
       </AppFrame>
     );
   }
 
-  const overview = await getOverview(active.tenantId);
+  const [overview, unread] = await Promise.all([getOverview(active.tenantId), withTenant(active.tenantId, (tx) => unreadCount(tx, user.id))]);
   return (
     <AppFrame
       sidebar={{
@@ -60,7 +61,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         counts: { exceptions: overview.exceptions.length, leave: overview.pendingLeave },
         footer: <UserFooter name={user.name} subtitle={roleTitle[active.role]} photoUrl={user.photoUrl} />,
       }}
-      topBar={{ periodLabel: overview.period.label, sites: overview.sites }}
+      topBar={{ periodLabel: overview.period.label, sites: overview.sites, bellHref: "/notifications", unread }}
     >
       {children}
     </AppFrame>

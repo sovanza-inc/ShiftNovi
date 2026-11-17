@@ -8,9 +8,10 @@ import { type Tx, withTenant } from "@/db";
 import { auditLog, employees, leaveBalances, leaveRequests, leaveTypes } from "@/db/schema";
 import { DEFAULT_TZ } from "@/lib/format";
 import { publishedShifts } from "@/lib/leave";
-import { addDays, leaveHours } from "@/lib/leave-calc";
+import { addDays, leaveHours, leaveRange } from "@/lib/leave-calc";
 import { ymdIn } from "@/lib/roster";
 import { requireRole } from "@/lib/session";
+import { notify } from "@/lib/notify";
 
 export type LeaveFormState = { error?: string };
 
@@ -64,6 +65,13 @@ export async function requestLeave(_prev: LeaveFormState, form: FormData): Promi
       .insert(leaveRequests)
       .values({ tenantId: active.tenantId, employeeId: emp.id, leaveTypeId: type.id, startDate: v.startDate, endDate: v.endDate, hours: calc.hours.toFixed(2), partDay, note: v.note || null })
       .returning({ id: leaveRequests.id });
+    await notify(tx, active.tenantId, { roles: ["manager", "admin"] }, {
+      kind: "approval",
+      title: `${emp.firstName} ${emp.lastName} requested leave`,
+      detail: `${type.name} · ${leaveRange(v.startDate, v.endDate)} · ${calc.hours.toFixed(1)} h${calc.affectedShiftIds.length ? ` · ${calc.affectedShiftIds.length} rostered shift${calc.affectedShiftIds.length === 1 ? "" : "s"} affected` : ""}`,
+      href: "/leave",
+      exceptUserId: user.id,
+    });
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "leave.request", entity: "leave_request", entityId: row.id, meta: { type: type.name, start: v.startDate, end: v.endDate, hours: calc.hours, affectedShifts: calc.affectedShiftIds.length } });
     return null;
   });

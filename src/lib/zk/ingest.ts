@@ -2,12 +2,13 @@ import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { asSystem, withTenant } from "@/db";
 import { deviceCommands, deviceEvents, devices, deviceUsers, punches, sites, tenants, unknownDevices } from "@/db/schema";
+import { notify } from "@/lib/notify";
 import { DEFAULT_TZ, tzOffsetMinutes, zonedToUtc } from "@/lib/format";
 import { handshakeResponse, OP_CODES, parseAttlog, parseCommandReplies, parseInfo, parseOperlog, pushTimeZone } from "./protocol";
 
 export type Caller = { serial: string; ip: string | null; pushVersion?: string | null };
 
-type KnownDevice = { id: string; tenantId: string; siteId: string | null; serialNumber: string; status: string; attlogStamp: string; operlogStamp: string; tz: string };
+type KnownDevice = { id: string; tenantId: string; name: string; siteId: string | null; serialNumber: string; status: string; attlogStamp: string; operlogStamp: string; tz: string };
 
 /**
  * Resolve a terminal by serial number. Unknown serials are recorded for the "unknown terminals"
@@ -34,6 +35,10 @@ async function resolve(caller: Caller, info?: Record<string, string> | null): Pr
       return null;
     }
     if (row.d.status === "blocked") return null;
+
+    // A terminal that had gone quiet (no poll for 15 minutes) is back: tell the people who look after it.
+    if (row.d.lastSeenAt && Date.now() - row.d.lastSeenAt.getTime() > 15 * 60_000)
+      await notify(tx, row.d.tenantId, { roles: ["manager", "admin"] }, { kind: "device", title: `${row.d.name} is back online`, detail: `Last contact ${Math.round((Date.now() - row.d.lastSeenAt.getTime()) / 60_000)} minutes ago. Queued punches upload now.`, href: `/devices/${row.d.id}` });
 
     await tx
       .update(devices)
@@ -139,7 +144,11 @@ export async function ingestOperlog(caller: Caller, body: string, stamp: string 
         dedupeKey: `${l.opCode}:${l.operator}:${l.localTime}`,
       }];
     });
-    if (events.length) await tx.insert(deviceEvents).values(events).onConflictDoNothing();
+    if (events.length) {
+      const added = await tx.insert(deviceEvents).values(events).onConflictDoNothing().returning({ opCode: deviceEvents.opCode, security: deviceEvents.security });
+      for (const e of added.filter((x) => x.security))
+        await notify(tx, device.tenantId, { roles: ["admin"] }, { kind: "security", title: `Terminal security event · ${device.name}`, detail: OP_CODES[e.opCode]?.label ?? `Operation ${e.opCode}`, href: `/devices/${device.id}?tab=events` });
+    }
     if (stamp) await tx.update(devices).set({ operlogStamp: stamp }).where(eq(devices.id, device.id));
   });
 

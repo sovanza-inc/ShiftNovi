@@ -79,7 +79,11 @@ export const platformNav: NavGroup[] = [
 /** Breadcrumb for the top bar: "Admin / Employees" for admin pages, else the section (plus site). */
 export function breadcrumb(pathname: string): { section: string; page?: string } {
   const groups = [operations, insights, admin, ...employee, ...platformNav];
-  const extra = [{ group: "Operations", href: "/attendance", label: "Attendance" }];
+  const extra = [
+    { group: "Operations", href: "/attendance", label: "Attendance" },
+    { group: "Operations", href: "/notifications", label: "Notifications" },
+    { group: "Account", href: "/me/notifications", label: "Notifications" },
+  ];
   const all = [...groups.flatMap((g) => g.items.map((i) => ({ group: g.label, href: i.href, label: i.label }))), ...extra];
   const match = all.filter((i) => pathname === i.href || pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   if (!match) return { section: "ShiftNovi" };

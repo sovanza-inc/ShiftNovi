@@ -8,7 +8,7 @@ import { breadcrumb } from "@/lib/nav";
 import { Logo } from "./logo";
 import { Sidebar, type SidebarProps } from "./sidebar";
 
-type TopBarProps = { periodLabel?: string; sites?: { id: string; name: string }[]; showFilters?: boolean; bellHref?: string };
+type TopBarProps = { periodLabel?: string; sites?: { id: string; name: string }[]; showFilters?: boolean; bellHref?: string; unread?: number };
 
 /**
  * Application chrome (Figma D1): 224px navy column with the logo header and sidebar, a 64px top bar,
@@ -65,7 +65,7 @@ function BrandHeader() {
 }
 
 /** Figma "V3 / Top bar": breadcrumb, quick search, pay period, site filter, notifications. */
-function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/exceptions" }: TopBarProps) {
+function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/notifications", unread = 0 }: TopBarProps) {
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
@@ -121,8 +121,9 @@ function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/exce
         </>
       )}
       {!showFilters && <span className="hidden text-[11px] text-subtle sm:inline">Australia/Sydney</span>}
-      <Link href={bellHref} aria-label="Notifications" className="flex size-10 items-center justify-center rounded-md text-ink hover:bg-white">
+      <Link href={bellHref} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex size-10 items-center justify-center rounded-md text-ink hover:bg-white">
         <Bell className="size-5" strokeWidth={1.75} />
+        {unread > 0 && <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-none font-semibold text-white">{unread > 9 ? "9+" : unread}</span>}
       </Link>
     </>
   );

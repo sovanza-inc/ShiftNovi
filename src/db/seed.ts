@@ -279,6 +279,27 @@ async function main() {
       { tenantId: tenant.id, employeeId: emp("Emma").id, leaveTypeId: annual.id, startDate: liamStart, endDate: liamStart, hours: "7.50", note: "Appointment", status: "declined" as const, ...decided, decisionComment: "Liam is already off that day. Could you take the following Monday?" },
     ]);
 
+    // Notifications that match the seeded requests (what the live actions would have created), and two saved reports.
+    const fmtRange = (a: string, b: string) => {
+      const f = (d: string) => new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`));
+      return a === b ? f(a) : `${f(a)} – ${f(b)}`;
+    };
+    const ago = (h: number) => new Date(now.getTime() - h * 3600_000);
+    const staffIds = [asad.id, priya.id];
+    await tx.insert(s.notifications).values([
+      ...staffIds.flatMap((userId) => [
+        { tenantId: tenant.id, userId, kind: "approval" as const, title: "Liam Nguyen requested leave", detail: `Annual leave · ${fmtRange(liamStart, liamEnd)} · Family wedding`, href: "/leave", createdAt: ago(20) },
+        { tenantId: tenant.id, userId, kind: "approval" as const, title: "Ava Wilson requested leave", detail: `Personal/carer's leave · ${fmtRange(avaDay, avaDay)}`, href: "/leave", createdAt: ago(6) },
+        { tenantId: tenant.id, userId, kind: "approval" as const, title: "Noah Williams requested leave", detail: `Unpaid leave · ${fmtRange(nextMonday, nextMonday)} · University exam`, href: "/leave", createdAt: ago(3) },
+      ]),
+      { tenantId: tenant.id, userId: asad.id, kind: "security" as const, title: "Terminal security event · Head Office · Front gate", detail: "Administrator menu opened on the terminal", href: "/devices", createdAt: ago(30) },
+      { tenantId: tenant.id, userId: sarah.id, kind: "approval" as const, title: "Your leave was approved", detail: `${fmtRange(sarahStart, addDays(sarahStart, 1))} · “Enjoy!”`, href: "/me/leave", createdAt: ago(26) },
+    ]);
+    await tx.insert(s.reportSchedules).values([
+      { tenantId: tenant.id, ownerId: priya.id, name: "Weekly hours · all sites", type: "timesheet" as const, frequency: "weekly:1", sendAt: "07:00", recipients: ["ops@acmecleaning.com.au"] },
+      { tenantId: tenant.id, ownerId: priya.id, name: "Weak verification punches", type: "attendance" as const, filters: { verify: "weak" }, frequency: "weekly:5", sendAt: "16:00", recipients: ["priya@acmecleaning.com.au"] },
+    ]);
+
     console.log(`Seeded ${shiftRows.length} shifts and ${punchRows.length} punches (today in Sydney: ${today}, midnight ${startOfToday(TZ).toISOString()}).`);
   });
 
