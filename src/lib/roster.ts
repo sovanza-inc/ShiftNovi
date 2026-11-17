@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
-import { employees, shifts, sites, teams } from "@/db/schema";
+import { employees, shiftClaims, shifts, sites, teams } from "@/db/schema";
 import { DEFAULT_TZ, zonedToUtc } from "./format";
 import { leaveBetween } from "./leave";
 
@@ -50,6 +50,16 @@ export async function rosterWeek(tx: Tx, weekStart: string, siteId?: string) {
     leaveBetween(tx, weekStart, addDays(weekStart, 6), { siteId }),
   ]);
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const openIds = weekShifts.filter((s) => !s.employeeId).map((s) => s.id);
+  // Pending claims from staff on this week's open shifts (EW5), approved from the shift drawer.
+  const claims = openIds.length
+    ? await tx
+        .select({ id: shiftClaims.id, shiftId: shiftClaims.shiftId, employeeId: shiftClaims.employeeId, createdAt: shiftClaims.createdAt, firstName: employees.firstName, lastName: employees.lastName, photoUrl: employees.photoUrl })
+        .from(shiftClaims)
+        .innerJoin(employees, eq(employees.id, shiftClaims.employeeId))
+        .where(and(inArray(shiftClaims.shiftId, openIds), eq(shiftClaims.status, "pending")))
+        .orderBy(asc(shiftClaims.createdAt))
+    : [];
   const assigned = weekShifts.filter((s) => s.employeeId);
   const open = weekShifts.filter((s) => !s.employeeId);
   const rostered = assigned.reduce((n, s) => n + shiftHours(s), 0);
@@ -64,6 +74,7 @@ export async function rosterWeek(tx: Tx, weekStart: string, siteId?: string) {
     staff,
     shifts: weekShifts,
     leave,
+    claims,
     open,
     rostered,
     weeklyBudget,

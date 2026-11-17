@@ -5,7 +5,7 @@ import { withTenant } from "@/db";
 import { DEFAULT_TZ, fmtTime } from "@/lib/format";
 import { addDays, mondayOf, rosterWeek, shiftHours, ymdIn } from "@/lib/roster";
 import { requireRole } from "@/lib/session";
-import { copyLastWeek, deleteShift, publishWeek } from "./actions";
+import { approveClaim, copyLastWeek, deleteShift, publishWeek } from "./actions";
 import { ShiftForm } from "./shift-form";
 
 export const metadata = { title: "Roster" };
@@ -211,6 +211,11 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                             {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
                           </span>
                           <span className="block truncate text-[10px] text-warning/80">{s.role ?? "Unassigned"} · Unassigned</span>
+                          {r.claims.some((c) => c.shiftId === s.id) && (
+                            <span className="mt-0.5 block text-[10px] font-semibold text-primary">
+                              {r.claims.filter((c) => c.shiftId === s.id).length} claim{r.claims.filter((c) => c.shiftId === s.id).length === 1 ? "" : "s"} to review
+                            </span>
+                          )}
                         </Link>
                       ))}
                     </td>
@@ -255,6 +260,27 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                 {editShift.status === "draft" ? <Badge tone="info">Draft</Badge> : <Badge tone="success">Published</Badge>}
                 {editShift.teamId ? <span className="ml-2">{teamName.get(editShift.teamId)}</span> : null}
               </p>
+            )}
+            {editShift && !editShift.employeeId && r.claims.some((c) => c.shiftId === editShift.id) && (
+              <div className="mb-5 rounded-lg border border-primary/30 bg-pale/50 p-4">
+                <p className="text-[13px] font-semibold text-ink">Claims from staff</p>
+                <p className="mb-3 text-[11px] text-subtle">Approving assigns the shift and declines the other claims.</p>
+                <ul className="grid gap-2">
+                  {r.claims
+                    .filter((c) => c.shiftId === editShift.id)
+                    .map((c) => (
+                      <li key={c.id} className="flex items-center gap-2.5">
+                        <Avatar name={`${c.firstName} ${c.lastName}`} src={c.photoUrl} size={26} />
+                        <span className="flex-1 text-xs text-ink">
+                          {c.firstName} {c.lastName}
+                        </span>
+                        <form action={approveClaim.bind(null, c.id, week, filter)}>
+                          <button className={cn(buttonClass.primary, "h-8 text-xs")}>Approve</button>
+                        </form>
+                      </li>
+                    ))}
+                </ul>
+              </div>
             )}
             <ShiftForm
               week={week}

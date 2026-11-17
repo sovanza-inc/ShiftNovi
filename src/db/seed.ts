@@ -216,6 +216,16 @@ async function main() {
       role: "Cleaner",
       status: "published",
     });
+    // An evening open shift at Head Office later this week for staff there to claim (EW5).
+    const claimDay = addDays(today, 2);
+    await tx.insert(s.shifts).values({
+      tenantId: tenant.id,
+      siteId: hq.id,
+      startsAt: at(claimDay, 14 * 60 + 30, hq.timezone),
+      endsAt: at(claimDay, 22 * 60 + 30, hq.timezone),
+      role: "Cleaner",
+      status: "published",
+    });
     // Leave types (L5), demo balances (payroll isn't connected yet) and requests in every state.
     const [annual, personal, unpaid, lsl] = await tx
       .insert(s.leaveTypes)

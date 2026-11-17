@@ -259,6 +259,28 @@ export const payPeriodLocks = pgTable(
   (t) => [uniqueIndex("pay_period_locks_uq").on(t.tenantId, t.periodStart)],
 );
 
+export const claimStatusEnum = pgEnum("claim_status", ["pending", "approved", "declined", "withdrawn"]);
+
+// EW5: an employee asks to take an open shift; a manager approves one claim, which assigns the shift.
+export const shiftClaims = pgTable(
+  "shift_claims",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    shiftId: uuid("shift_id")
+      .notNull()
+      .references(() => shifts.id, { onDelete: "cascade" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    status: claimStatusEnum("status").notNull().default("pending"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("shift_claims_shift_employee_uq").on(t.shiftId, t.employeeId)],
+);
+
 export const leaveStatusEnum = pgEnum("leave_status", ["pending", "approved", "declined", "cancelled"]);
 
 // L5: leave types a workspace offers. payrollCode maps to the provider's leave type for export (I7).

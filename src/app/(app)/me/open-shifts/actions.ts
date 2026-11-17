@@ -1,0 +1,60 @@
+"use server";
+
+import { and, eq, gt, gte, inArray, isNull, lt, lte } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { withTenant } from "@/db";
+import { auditLog, leaveRequests, shiftClaims, shifts } from "@/db/schema";
+import { myEmployee } from "@/lib/employee";
+import { ymdIn } from "@/lib/roster";
+import { requireRole } from "@/lib/session";
+
+/** EW5: ask to take an open shift. A manager approves one claim from the roster. */
+export async function claimShift(shiftId: string) {
+  const { user, active } = await requireRole("employee");
+  const error = await withTenant(active.tenantId, async (tx) => {
+    const me = await myEmployee(tx, user.id);
+    if (!me) return "unlinked";
+    const [shift] = await tx
+      .select()
+      .from(shifts)
+      .where(and(eq(shifts.id, shiftId), isNull(shifts.employeeId), eq(shifts.status, "published"), gt(shifts.startsAt, new Date())));
+    if (!shift) return "gone";
+    const clash = await tx
+      .select({ id: shifts.id })
+      .from(shifts)
+      .where(and(eq(shifts.employeeId, me.e.id), lt(shifts.startsAt, shift.endsAt), gt(shifts.endsAt, shift.startsAt)));
+    if (clash.length) return "clash";
+    const day = ymdIn(shift.startsAt);
+    const away = await tx
+      .select({ id: leaveRequests.id })
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.employeeId, me.e.id), inArray(leaveRequests.status, ["pending", "approved"]), lte(leaveRequests.startDate, day), gte(leaveRequests.endDate, day)));
+    if (away.length) return "leave";
+    const [row] = await tx
+      .insert(shiftClaims)
+      .values({ tenantId: active.tenantId, shiftId, employeeId: me.e.id })
+      .onConflictDoUpdate({ target: [shiftClaims.shiftId, shiftClaims.employeeId], set: { status: "pending", decidedAt: null, decidedBy: null } })
+      .returning({ id: shiftClaims.id });
+    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "shift.claim", entity: "shift", entityId: shiftId, meta: { claim: row.id } });
+    return null;
+  });
+  revalidatePath("/me/open-shifts");
+  revalidatePath("/roster");
+  redirect(error ? `/me/open-shifts?error=${error}` : "/me/open-shifts?tab=claims&claimed=1");
+}
+
+export async function withdrawClaim(claimId: string) {
+  const { user, active } = await requireRole("employee");
+  await withTenant(active.tenantId, async (tx) => {
+    const me = await myEmployee(tx, user.id);
+    if (!me) return;
+    await tx
+      .update(shiftClaims)
+      .set({ status: "withdrawn" })
+      .where(and(eq(shiftClaims.id, claimId), eq(shiftClaims.employeeId, me.e.id), eq(shiftClaims.status, "pending")));
+  });
+  revalidatePath("/me/open-shifts");
+  revalidatePath("/roster");
+  redirect("/me/open-shifts?tab=claims");
+}

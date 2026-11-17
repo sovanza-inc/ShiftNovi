@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { withTenant } from "@/db";
-import { auditLog, employees, leaveRequests, shifts, sites } from "@/db/schema";
+import { auditLog, employees, leaveRequests, shiftClaims, shifts, sites } from "@/db/schema";
 import { DEFAULT_TZ, zonedToUtc } from "@/lib/format";
 import { addDays, shiftTimes } from "@/lib/roster";
 import { requireRole } from "@/lib/session";
@@ -151,4 +151,33 @@ export async function publishWeek(week: string, filter: string, form: FormData) 
   });
   revalidatePath("/roster");
   redirect(`${back(week, filter)}&published=1`);
+}
+
+/** Approve one staff claim on an open shift: the shift is assigned and other claims on it are declined. */
+export async function approveClaim(claimId: string, week: string, filter: string) {
+  const { user, active } = await requireRole("manager");
+  await withTenant(active.tenantId, async (tx) => {
+    const [claim] = await tx.select().from(shiftClaims).where(and(eq(shiftClaims.id, claimId), eq(shiftClaims.status, "pending")));
+    if (!claim) return;
+    const [shift] = await tx.select().from(shifts).where(eq(shifts.id, claim.shiftId));
+    if (!shift || shift.employeeId) return;
+    const clash = await tx
+      .select({ id: shifts.id })
+      .from(shifts)
+      .where(and(eq(shifts.employeeId, claim.employeeId), lt(shifts.startsAt, shift.endsAt), gt(shifts.endsAt, shift.startsAt)));
+    if (clash.length) {
+      await tx.update(shiftClaims).set({ status: "declined", decidedBy: user.id, decidedAt: new Date() }).where(eq(shiftClaims.id, claimId));
+      return;
+    }
+    await tx.update(shifts).set({ employeeId: claim.employeeId }).where(eq(shifts.id, shift.id));
+    await tx.update(shiftClaims).set({ status: "approved", decidedBy: user.id, decidedAt: new Date() }).where(eq(shiftClaims.id, claimId));
+    await tx
+      .update(shiftClaims)
+      .set({ status: "declined", decidedBy: user.id, decidedAt: new Date() })
+      .where(and(eq(shiftClaims.shiftId, shift.id), eq(shiftClaims.status, "pending")));
+    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "shift.claim_approve", entity: "shift", entityId: shift.id, meta: { employeeId: claim.employeeId } });
+  });
+  revalidatePath("/roster");
+  revalidatePath("/me", "layout");
+  redirect(back(week, filter));
 }

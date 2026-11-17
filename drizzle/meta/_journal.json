@@ -71,6 +71,20 @@
       "when": 1794864478917,
       "tag": "0009_leave_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794927087891,
+      "tag": "0010_shift_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794927090332,
+      "tag": "0011_shift_claims_rls",
+      "breakpoints": true
     }
   ]
 }
