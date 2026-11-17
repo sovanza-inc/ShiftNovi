@@ -3,11 +3,12 @@ import { CircleHelp, Clock3, Fingerprint, MapPin, PenLine, ScanFace, Smartphone,
 import Link from "next/link";
 import { buttonClass, Card, EmptyState, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
-import { devices, punches, shifts, sites } from "@/db/schema";
+import { devices, punches, shifts, sites, tenants } from "@/db/schema";
 import { clockState } from "@/lib/clock";
 import { locationConsent, myEmployee } from "@/lib/employee";
 import { fmtDate, fmtTime, punchTypeLabel, startOfToday, verifyLabel } from "@/lib/format";
 import { requireRole } from "@/lib/session";
+import { locationSettings, retentionLabel } from "@/lib/settings";
 import { recordLocationConsent } from "./actions";
 import { ClockPanel } from "./clock-panel";
 
@@ -25,7 +26,7 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
   const data = await withTenant(active.tenantId, async (tx) => {
     const me = await myEmployee(tx, user.id);
     if (!me) return null;
-    const [consent, siteRows, todayShifts, todayPunches] = await sequential([
+    const [consent, siteRows, todayShifts, todayPunches, [tenant]] = await sequential([
       locationConsent(tx, me.e.id),
       tx.select().from(sites).orderBy(asc(sites.name)),
       tx
@@ -39,8 +40,9 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
         .leftJoin(devices, eq(devices.id, punches.deviceId))
         .where(and(eq(punches.employeeId, me.e.id), gte(punches.punchedAt, since), isNull(punches.voidedAt)))
         .orderBy(asc(punches.punchedAt)),
+      tx.select({ locationSettings: tenants.locationSettings }).from(tenants).where(eq(tenants.id, active.tenantId)),
     ]);
-    return { me, consent, siteRows, todayShifts, todayPunches };
+    return { me, consent, siteRows, todayShifts, todayPunches, settings: locationSettings(tenant.locationSettings) };
   });
 
   if (!data) {
@@ -50,7 +52,10 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
       </Card>
     );
   }
-  const { me, consent, siteRows, todayShifts, todayPunches } = data;
+  const { me, consent, siteRows, todayShifts, todayPunches, settings } = data;
+  // Consent only counts for the current version of the notice; publishing a new version asks again.
+  const consented = consent?.decision === "accepted" && consent.version === String(settings.noticeVersion);
+  const askedBefore = consent && consent.version !== String(settings.noticeVersion);
   const name = `${me.e.firstName} ${me.e.lastName}`;
   const shift = todayShifts[0] ?? null;
   const chosen = siteRows.find((s) => s.id === sp.site) ?? siteRows.find((s) => s.id === shift?.siteId) ?? siteRows.find((s) => s.id === me.e.siteId) ?? siteRows[0];
@@ -95,27 +100,31 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
       />
       <p className="-mt-2 mb-4 text-[11px] text-subtle">Arrival reminders and automatic clock-in are available in the iOS and Android apps only.</p>
 
-      {consent?.decision !== "accepted" ? (
+      {!settings.enabled ? (
+        <Card>
+          <EmptyState icon={<MapPin className="size-5" />} title="Clocking in from a browser is turned off" detail="Your workspace records attendance on the site terminal. Your punches from the terminal still show below." />
+        </Card>
+      ) : !consented ? (
         <Card className="max-w-2xl p-6">
           <span className="flex size-10 items-center justify-center rounded-lg bg-pale text-primary">
             <MapPin className="size-5" />
           </span>
-          <h2 className="mt-3 text-lg font-semibold">Location notice</h2>
-          <p className="mt-2 text-[13px] leading-6 text-ink/80">
-            {active.tenantName} checks that you’re at your work site when you clock in from this browser. When you tap Clock in, Start break, End break or Clock out, your device shares its location once. We store that location with the punch
-            so your manager can review it. Location is never tracked in the background, and nothing is collected between punches.
-          </p>
+          <h2 className="mt-3 text-lg font-semibold">
+            Location notice <span className="text-xs font-normal text-subtle">· version {settings.noticeVersion}</span>
+          </h2>
+          {askedBefore && <p className="mt-2 rounded-md bg-pale px-3 py-2 text-xs text-navy">{active.tenantName} updated this notice. Please read it and accept again to keep clocking in from the browser.</p>}
+          <p className="mt-2 text-[13px] leading-6 whitespace-pre-line text-ink/80">{settings.noticeText}</p>
           <ul className="mt-3 grid gap-1 text-xs text-subtle">
-            <li>· Kept with your attendance records for 7 years, as Australian record-keeping rules require.</li>
+            <li>· Locations are kept with your attendance records for {retentionLabel(settings.retentionDays)}.</li>
             <li>· You can withdraw consent at any time under Profile &amp; privacy.</li>
             <li>· If you decline, use the site terminal to clock in instead.</li>
           </ul>
-          {consent?.decision === "declined" && <p className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-xs text-warning">You declined this notice, so clocking in from the browser is off. You can accept it now.</p>}
+          {consent?.decision === "declined" && !askedBefore && <p className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-xs text-warning">You declined this notice, so clocking in from the browser is off. You can accept it now.</p>}
           <div className="mt-5 flex gap-2">
             <form action={recordLocationConsent.bind(null, "accepted")}>
               <button className={buttonClass.primary}>Accept and continue</button>
             </form>
-            {consent?.decision !== "declined" && (
+            {(consent?.decision !== "declined" || askedBefore) && (
               <form action={recordLocationConsent.bind(null, "declined")}>
                 <button className={buttonClass.secondary}>Decline</button>
               </form>
@@ -125,6 +134,7 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
       ) : chosen?.latitude && chosen.longitude ? (
         <ClockPanel
           employee={{ name, code: me.e.code, photoUrl: me.e.photoUrl, team: me.team, jobTitle: me.e.jobTitle }}
+          restrictToRadius={settings.restrictToRadius}
           site={{ id: chosen.id, name: chosen.name, address: chosen.address, lat: Number(chosen.latitude), lng: Number(chosen.longitude), radiusM: chosen.radiusM }}
           shift={shift ? { start: fmtTime(shift.startsAt), end: fmtTime(shift.endsAt), startMs: shift.startsAt.getTime(), endMs: shift.endsAt.getTime(), breakMinutes: shift.breakMinutes } : null}
           state={state}

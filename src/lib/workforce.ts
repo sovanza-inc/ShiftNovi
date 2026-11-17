@@ -200,7 +200,7 @@ export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId
     if (p.punchedAt < weekAgo) continue;
     if (p.employeeId && !p.reviewedAt && (p.verifyMode === "card" || p.verifyMode === "password")) weakByEmp.set(p.employeeId, (weakByEmp.get(p.employeeId) ?? 0) + 1);
     if (!p.employeeId && p.devicePin) exceptions.push({ kind: "unmapped", title: "Unmapped terminal user", detail: `PIN ${p.devicePin} punched but isn't linked to an employee.`, at: p.punchedAt });
-    if (p.source === "mobile" && p.withinGeofence === false && !p.reviewedAt) exceptions.push({ kind: "outside_site", title: "Clock-in outside site", detail: `${name(p.employeeId!)} clocked in away from the site boundary.`, employeeId: p.employeeId!, at: p.punchedAt });
+    if ((p.source === "mobile" || p.source === "web") && p.withinGeofence === false && !p.reviewedAt) exceptions.push({ kind: "outside_site", title: "Clock-in outside site", detail: `${name(p.employeeId!)} clocked in away from the site boundary.`, employeeId: p.employeeId!, at: p.punchedAt });
   }
   for (const [employeeId, n] of weakByEmp)
     if (n >= 2) exceptions.push({ kind: "weak_verification", title: `Weak verification · ${name(employeeId)}`, detail: `Card or password used ${n}× this week instead of face or fingerprint.`, employeeId, at: now });

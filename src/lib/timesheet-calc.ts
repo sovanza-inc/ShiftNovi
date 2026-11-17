@@ -1,13 +1,6 @@
-// Pure timesheet maths (no database) so the rules can be unit-tested.
-
-/** Ordinary hours on a day with no rostered shift (38-hour week / 5). */
-export const DAILY_ORDINARY = 7.6;
-/** Rostered unpaid breaks are deducted when nobody punched a break on a day longer than this. */
-export const AUTO_BREAK_AFTER_H = 5;
-/** Clocking in up to this long before a rostered start counts from the rostered start. */
-export const EARLY_SNAP_MIN = 30;
-/** Daily overtime under this is treated as punch rounding, not paid. */
-export const MIN_OVERTIME_H = 0.25;
+// Pure timesheet maths (no database) so the rules can be unit-tested. The rules come from S7 (tenants.timesheet_rules).
+import type { TimesheetRules } from "@/db/schema";
+import { DEFAULT_TIMESHEET_RULES } from "./settings";
 
 export type TsPunch = {
   id: string;
@@ -49,8 +42,13 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * Pairs clock-in with the next clock-out, subtracts punched breaks (or the rostered break when none was punched),
  * then splits each day into ordinary hours (up to the rostered hours, or 7.6 h unrostered) and overtime.
  */
-export function calcTimesheet({ punches, shifts, today, tz }: { punches: TsPunch[]; shifts: TsShift[]; today: string; tz: string }) {
-  const live = punches.filter((p) => !p.voidedAt).sort((a, b) => a.punchedAt.getTime() - b.punchedAt.getTime());
+export function calcTimesheet({ punches, shifts, today, tz, rules = DEFAULT_TIMESHEET_RULES }: { punches: TsPunch[]; shifts: TsShift[]; today: string; tz: string; rules?: TimesheetRules }) {
+  // Punch times are rounded to the nearest N minutes for the calculation only; the evidence keeps the real time.
+  const step = rules.roundingMin * 60_000;
+  const live = punches
+    .filter((p) => !p.voidedAt)
+    .map((p) => (step ? { ...p, punchedAt: new Date(Math.round(p.punchedAt.getTime() / step) * step) } : p))
+    .sort((a, b) => a.punchedAt.getTime() - b.punchedAt.getTime());
   const days = new Map<string, TsDay>();
   const day = (ymd: string) => {
     let d = days.get(ymd);
@@ -61,7 +59,7 @@ export function calcTimesheet({ punches, shifts, today, tz }: { punches: TsPunch
 
   // Early arrivals count from the rostered start.
   const startOf = (p: TsPunch) => {
-    const s = shifts.find((x) => x.startsAt > p.punchedAt && x.startsAt.getTime() - p.punchedAt.getTime() <= EARLY_SNAP_MIN * 60_000);
+    const s = shifts.find((x) => x.startsAt > p.punchedAt && x.startsAt.getTime() - p.punchedAt.getTime() <= rules.earlyStartMin * 60_000);
     return s ? s.startsAt : p.punchedAt;
   };
 
@@ -101,20 +99,20 @@ export function calcTimesheet({ punches, shifts, today, tz }: { punches: TsPunch
   closeOpen(null);
 
   for (const d of days.values()) {
-    if (d.breakMin === 0 && d.rosteredBreakMin > 0 && d.worked > AUTO_BREAK_AFTER_H) {
+    if (d.breakMin === 0 && d.rosteredBreakMin > 0 && d.worked > rules.autoBreakAfterH) {
       d.breakMin = d.rosteredBreakMin;
       d.autoBreak = true;
     }
     d.worked = round2(Math.max(0, d.worked - d.breakMin / 60));
     d.rostered = round2(d.rostered);
-    d.ordinary = round2(Math.min(d.worked, d.rostered || DAILY_ORDINARY));
-    if (d.worked - d.ordinary < MIN_OVERTIME_H) d.worked = d.ordinary;
+    d.ordinary = round2(Math.min(d.worked, d.rostered || rules.dailyOrdinaryH));
+    if (d.worked - d.ordinary < rules.minOvertimeMin / 60) d.worked = d.ordinary;
     d.overtime = round2(d.worked - d.ordinary);
   }
 
   const weak = live.filter((p) => !p.reviewedAt && p.source === "terminal" && (p.verifyMode === "card" || p.verifyMode === "password"));
   if (weak.length) exceptions.push({ kind: "weak_verification", punchIds: weak.map((p) => p.id) });
-  const outside = live.filter((p) => !p.reviewedAt && p.source === "mobile" && p.withinGeofence === false);
+  const outside = live.filter((p) => !p.reviewedAt && (p.source === "mobile" || p.source === "web") && p.withinGeofence === false);
   if (outside.length) exceptions.push({ kind: "outside_site", punchIds: outside.map((p) => p.id) });
 
   const list = [...days.values()].sort((a, b) => a.ymd.localeCompare(b.ymd));

@@ -5,11 +5,12 @@ import { and, asc, eq, gte, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db";
-import { auditLog, consentRecords, punches, sites } from "@/db/schema";
+import { auditLog, consentRecords, punches, sites, tenants } from "@/db/schema";
 import { type ClockAction, clockState, geofenceCheck } from "@/lib/clock";
-import { LOCATION_NOTICE_VERSION, locationConsent, myEmployee } from "@/lib/employee";
+import { locationConsent, myEmployee } from "@/lib/employee";
 import { startOfToday } from "@/lib/format";
 import { requireRole } from "@/lib/session";
+import { locationSettings } from "@/lib/settings";
 
 export type ClockResult = { ok: true; distance: number } | { ok: false; error: string; distance?: number };
 
@@ -34,14 +35,17 @@ export async function clockPunch(input: { type: ClockAction; siteId: string; lat
   const result = await withTenant(active.tenantId, async (tx): Promise<ClockResult> => {
     const me = await myEmployee(tx, user.id);
     if (!me) return { ok: false, error: "Your login isn't linked to an employee record yet." };
+    const [tenant] = await tx.select({ locationSettings: tenants.locationSettings }).from(tenants).where(eq(tenants.id, active.tenantId));
+    const settings = locationSettings(tenant.locationSettings);
+    if (!settings.enabled) return { ok: false, error: "Clocking in from a browser is turned off for your workspace. Use the site terminal." };
     const consent = await locationConsent(tx, me.e.id);
-    if (consent?.decision !== "accepted") return { ok: false, error: "Accept the location notice before clocking in from this device." };
+    if (consent?.decision !== "accepted" || consent.version !== String(settings.noticeVersion)) return { ok: false, error: "Accept the latest location notice before clocking in from this device." };
     const [site] = await tx.select().from(sites).where(eq(sites.id, v.siteId));
     if (!site?.latitude || !site.longitude) return { ok: false, error: "This site has no location set. Use the site terminal instead." };
 
     const check = geofenceCheck({ lat: v.lat, lng: v.lng, accuracy: v.accuracy }, { lat: Number(site.latitude), lng: Number(site.longitude), radiusM: site.radiusM });
     if (check.tooVague) return { ok: false, error: `Your location is only accurate to ${Math.round(v.accuracy)} m. Move near a window or turn on precise location, then refresh.`, distance: check.distance };
-    if (!check.inside) return { ok: false, error: `You're ${check.distance} m from ${site.name}. Clocking in is only allowed within ${site.radiusM} m.`, distance: check.distance };
+    if (!check.inside && settings.restrictToRadius) return { ok: false, error: `You're ${check.distance} m from ${site.name}. Clocking in is only allowed within ${site.radiusM} m.`, distance: check.distance };
 
     // The punch must make sense after what was recorded today (no double clock-in, no break while clocked out).
     const today = await tx
@@ -63,7 +67,8 @@ export async function clockPunch(input: { type: ClockAction; siteId: string; lat
       latitude: v.lat.toFixed(6),
       longitude: v.lng.toFixed(6),
       accuracyM: Math.round(v.accuracy),
-      withinGeofence: true,
+      // Recorded either way when the radius isn't enforced; outside punches go to the manager for review.
+      withinGeofence: check.inside,
       dedupeKey: `web:${id}`,
     });
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: `clock.${v.type}`, entity: "punch", entityId: id, meta: { site: site.name, distance: check.distance } });
@@ -82,7 +87,9 @@ export async function recordLocationConsent(decision: "accepted" | "declined" | 
   await withTenant(active.tenantId, async (tx) => {
     const me = await myEmployee(tx, user.id);
     if (!me) return;
-    await tx.insert(consentRecords).values({ tenantId: active.tenantId, employeeId: me.e.id, kind: "location", noticeVersion: LOCATION_NOTICE_VERSION, decision, channel: "web" });
+    const [tenant] = await tx.select({ locationSettings: tenants.locationSettings }).from(tenants).where(eq(tenants.id, active.tenantId));
+    const version = String(locationSettings(tenant.locationSettings).noticeVersion);
+    await tx.insert(consentRecords).values({ tenantId: active.tenantId, employeeId: me.e.id, kind: "location", noticeVersion: version, decision, channel: "web" });
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: `consent.location_${decision}`, entity: "employee", entityId: me.e.id });
   });
   revalidatePath("/me", "layout");

@@ -51,4 +51,5 @@ Seeded logins (password `ShiftNovi!2026`, dev only):
 | `pnpm db:studio` | Browse the database |
 | `pnpm test` | Unit tests (protocol parser) |
 | `pnpm zk:sim` | Simulated ZKTeco terminal |
+| `pnpm purge:locations` | Remove punch coordinates older than each workspace's retention period (run daily from cron in production) |
 | `pnpm typecheck` / `pnpm lint` / `pnpm build` | Checks |

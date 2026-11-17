@@ -12,6 +12,8 @@ type Reading = { lat: number; lng: number; accuracy: number; distance: number; i
 
 export type ClockPanelProps = {
   employee: { name: string; code: string; photoUrl: string | null; team: string | null; jobTitle: string | null };
+  /** When off, punches outside the radius are recorded and flagged for the manager instead of refused. */
+  restrictToRadius: boolean;
   site: { id: string; name: string; address: string | null; lat: number; lng: number; radiusM: number };
   shift: { start: string; end: string; startMs: number; endMs: number; breakMinutes: number } | null;
   state: ClockState;
@@ -104,7 +106,7 @@ export function ClockPanel(p: ClockPanelProps) {
 
   const worked = p.workedBeforeMin + (p.openSinceMs && p.state === "working" ? Math.max(0, (now - p.openSinceMs) / 60_000) : 0);
   const progress = p.shift ? Math.min(1, Math.max(0, (now - p.shift.startMs) / (p.shift.endMs - p.shift.startMs))) : 0;
-  const outside = reading && !reading.inside;
+  const outside = reading && !reading.inside && p.restrictToRadius;
   const [badge, tone] = stateBadge[p.state];
 
   return (
@@ -184,6 +186,7 @@ export function ClockPanel(p: ClockPanelProps) {
           <span className="text-xs">
             <span className="block text-[13px] font-medium text-ink">{locating ? "Getting your location…" : !reading ? "Location not checked yet" : reading.inside ? "Within the site boundary" : "Outside the site boundary"}</span>
             <span className="text-subtle">
+              {reading && !reading.inside && !p.restrictToRadius ? "You can still clock in; your manager will review the location. " : ""}
               {reading
                 ? `${reading.distance} m away · ${p.site.radiusM} m allowed radius · accurate to ${Math.round(reading.accuracy)} m`
                 : `Checked when you tap a clock button · ${p.site.radiusM} m allowed radius`}

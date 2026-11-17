@@ -50,8 +50,35 @@ export const tenants = pgTable("tenants", {
   // Pay periods repeat every payPeriodDays from this anchor date (e.g. fortnightly from a Monday).
   payPeriodStart: date("pay_period_start").notNull().default("2026-10-26"),
   payPeriodDays: integer("pay_period_days").notNull().default(14),
+  abn: text("abn"),
+  // S7: rules the timesheet engine applies (lib/timesheet-calc.ts). Missing keys fall back to the defaults there.
+  timesheetRules: jsonb("timesheet_rules").$type<Partial<TimesheetRules>>().notNull().default({}),
+  // S2: browser clock-in and the staff location notice. Missing keys fall back to DEFAULT_LOCATION_SETTINGS.
+  locationSettings: jsonb("location_settings").$type<Partial<LocationSettings>>().notNull().default({}),
   createdAt: createdAt(),
 });
+
+export type TimesheetRules = {
+  /** Round each punch to the nearest N minutes (0 = exact). */
+  roundingMin: number;
+  /** Clocking in up to N minutes before a rostered start counts from the start. */
+  earlyStartMin: number;
+  /** Deduct the rostered break when none was punched on a day longer than N hours. */
+  autoBreakAfterH: number;
+  /** Ordinary hours on a day with no rostered shift. */
+  dailyOrdinaryH: number;
+  /** Daily overtime under N minutes is treated as rounding, not paid. */
+  minOvertimeMin: number;
+};
+export type LocationSettings = {
+  /** Allow clocking in from a browser or phone at all. */
+  enabled: boolean;
+  /** Refuse punches outside the site radius (otherwise they're recorded and flagged for review). */
+  restrictToRadius: boolean;
+  retentionDays: number;
+  noticeText: string;
+  noticeVersion: number;
+};
 
 // Users are global (one login can belong to several workspaces); access comes from memberships.
 export const users = pgTable("users", {
@@ -123,6 +150,9 @@ export const employees = pgTable(
     // Ordinary hourly rate in AUD, used for labour cost estimates (payroll holds the real pay calc).
     hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }),
     photoUrl: text("photo_url"),
+    // EW10: kept up to date by the employee.
+    address: text("address"),
+    emergencyContact: text("emergency_contact"),
     startedOn: date("started_on"),
     createdAt: createdAt(),
   },
@@ -280,6 +310,22 @@ export const shiftClaims = pgTable(
   },
   (t) => [uniqueIndex("shift_claims_shift_employee_uq").on(t.shiftId, t.employeeId)],
 );
+
+// S8: invite someone to the workspace. The link carries a random token; only its SHA-256 hash is stored.
+export const invites = pgTable("invites", {
+  id: id(),
+  tenantId: tenantId(),
+  email: citext("email").notNull(),
+  name: text("name").notNull(),
+  role: roleEnum("role").notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
 
 export const leaveStatusEnum = pgEnum("leave_status", ["pending", "approved", "declined", "cancelled"]);
 

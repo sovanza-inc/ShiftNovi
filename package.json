@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "zk:sim": "tsx scripts/zk-sim.ts",
+    "purge:locations": "tsx scripts/purge-locations.ts",
     "shots": "tsx scripts/shots.ts"
   },
   "dependencies": {

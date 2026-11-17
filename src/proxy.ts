@@ -24,5 +24,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Skip sign-in pages, auth API, terminal endpoints (/iclock) and static assets.
-  matcher: ["/((?!login|api/auth|iclock|_next/static|_next/image|brand|avatars|favicon.ico).*)"],
+  matcher: ["/((?!login|invite|api/auth|iclock|_next/static|_next/image|brand|avatars|favicon.ico).*)"],
 };

@@ -62,20 +62,20 @@ export default async function SitesPage() {
               <tbody>
                 {siteRows.map(({ s, people }) => (
                   <tr key={s.id} className="h-12 border-b border-line-soft">
-                    <td className="px-4 text-[13px] font-medium text-ink">{s.name}</td>
+                    <td className="px-4 text-[13px] font-medium text-ink">
+                      <Link href={`/sites/${s.id}`} className="hover:text-primary">
+                        {s.name}
+                      </Link>
+                    </td>
                     <td className="px-3 text-ink">{s.address ?? "—"}</td>
                     <td className="px-3 text-ink">{s.timezone}</td>
                     <td className="px-3 text-ink">{people}</td>
                     <td className="px-3 text-ink">{s.radiusM} m</td>
                     <td className="px-3 text-ink">{s.budgetHours ? `${s.budgetHours} h` : "—"}</td>
                     <td className="px-4">
-                      {s.latitude && s.longitude ? (
-                        <a href={`https://www.google.com/maps?q=${s.latitude},${s.longitude}`} target="_blank" rel="noreferrer" className={cn(buttonClass.secondary, "h-8 px-3 text-xs")}>
-                          View on map
-                        </a>
-                      ) : (
-                        <span className="text-subtle">No location</span>
-                      )}
+                      <Link href={`/sites/${s.id}`} className={cn(buttonClass.secondary, "h-8 px-3 text-xs")}>
+                        Edit geofence
+                      </Link>
                     </td>
                   </tr>
                 ))}

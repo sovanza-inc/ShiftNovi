@@ -3,12 +3,13 @@ import { CircleHelp, Users } from "lucide-react";
 import Link from "next/link";
 import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
-import { punches, shifts, sites } from "@/db/schema";
+import { punches, shifts, sites, tenants } from "@/db/schema";
 import { myEmployee } from "@/lib/employee";
 import { DEFAULT_TZ, fmtTime, zonedToUtc } from "@/lib/format";
 import { leaveBetween } from "@/lib/leave";
 import { addDays, mondayOf, ymdIn } from "@/lib/roster";
 import { requireRole } from "@/lib/session";
+import { timesheetRules } from "@/lib/settings";
 import { calcTimesheet } from "@/lib/timesheet-calc";
 
 export const metadata = { title: "My roster" };
@@ -33,7 +34,7 @@ export default async function MyRosterPage({ searchParams }: PageProps<"/me/rost
   const data = await withTenant(active.tenantId, async (tx) => {
     const me = await myEmployee(tx, user.id);
     if (!me) return null;
-    const [mine, siteRows, myPunches, leave, open] = await sequential([
+    const [mine, siteRows, myPunches, leave, open, [tenant]] = await sequential([
       tx
         .select()
         .from(shifts)
@@ -49,9 +50,10 @@ export default async function MyRosterPage({ searchParams }: PageProps<"/me/rost
         .select({ id: shifts.id })
         .from(shifts)
         .where(and(isNull(shifts.employeeId), eq(shifts.status, "published"), gte(shifts.startsAt, new Date()), me.e.siteId ? eq(shifts.siteId, me.e.siteId) : undefined)),
+      tx.select({ timesheetRules: tenants.timesheetRules }).from(tenants).where(eq(tenants.id, active.tenantId)),
     ]);
     return { me, mine, siteName: new Map(siteRows.map((s) => [s.id, s.name])), // Same hours rules as timesheets, so both pages agree.
-      worked: calcTimesheet({ punches: myPunches, shifts: mine, today, tz: DEFAULT_TZ }).days, leave, openCount: open.length };
+      worked: calcTimesheet({ punches: myPunches, shifts: mine, today, tz: DEFAULT_TZ, rules: timesheetRules(tenant?.timesheetRules) }).days, leave, openCount: open.length };
   });
   if (!data) {
     return (

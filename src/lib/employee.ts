@@ -25,5 +25,3 @@ export async function locationConsent(tx: Tx, employeeId: string) {
     .limit(1);
   return row ?? null;
 }
-
-export const LOCATION_NOTICE_VERSION = "2026-11";

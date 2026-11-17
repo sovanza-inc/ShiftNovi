@@ -85,6 +85,15 @@ describe("calcTimesheet", () => {
     expect(r.exceptions).toEqual([{ kind: "weak_verification", punchIds: [expect.any(String)] }]);
   });
 
+  it("applies workspace rules: rounding, no early snap, unrostered ordinary hours", () => {
+    const rules = { roundingMin: 15, earlyStartMin: 0, autoBreakAfterH: 5, dailyOrdinaryH: 8, minOvertimeMin: 0 };
+    // 07:53 rounds to 08:00 and 16:38 to 16:45 → 8.75 h, less no break (unrostered) → 8 ordinary + 0.75 overtime
+    const r = calcTimesheet({ punches: [punch("2026-11-07", "07:53", "in"), punch("2026-11-07", "16:38", "out")], shifts: [], today: "2026-11-17", tz, rules });
+    expect(r.worked).toBe(8.75);
+    expect(r.ordinary).toBe(8);
+    expect(r.overtime).toBe(0.75);
+  });
+
   it("flags a clock-out with no clock-in", () => {
     const r = calcTimesheet({ punches: [punch("2026-11-06", "17:00", "out")], shifts: [], today: "2026-11-17", tz });
     expect(r.exceptions[0].kind).toBe("missing_in");

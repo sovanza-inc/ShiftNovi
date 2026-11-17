@@ -4,7 +4,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import bcrypt from "bcryptjs";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { startOfToday, zonedToUtc } from "../lib/format";
@@ -73,7 +73,7 @@ async function main() {
     const hash = await bcrypt.hash(DEV_PASSWORD, 10);
     const [tenant] = await tx
       .insert(s.tenants)
-      .values({ name: "Acme Cleaning Pty Ltd", slug: "acme-cleaning", planCode: "growth", payPeriodStart: PERIOD_ANCHOR, payPeriodDays: 14 })
+      .values({ name: "Acme Cleaning Pty Ltd", slug: "acme-cleaning", planCode: "growth", payPeriodStart: PERIOD_ANCHOR, payPeriodDays: 14, abn: "12345678901" })
       .returning();
 
     const [, asad, priya, sarah] = await tx
@@ -226,6 +226,17 @@ async function main() {
       role: "Cleaner",
       status: "published",
     });
+    // Staff enrolled on a terminal acknowledged the biometric notice at enrolment (S1). Sarah uses the app, so she hasn't.
+    await tx.insert(s.consentRecords).values(
+      emps
+        .filter((_, i) => PEOPLE[i].first !== "Sarah")
+        .map((e) => ({ tenantId: tenant.id, employeeId: e.id, kind: "biometric" as const, noticeVersion: "2", decision: "accepted" as const, channel: "terminal", createdAt: new Date(`${PERIOD_ANCHOR}T09:00:00+11:00`) })),
+    );
+    await tx
+      .update(s.employees)
+      .set({ phone: "0412 345 678", address: "12 Park Street, Sydney NSW 2000", emergencyContact: "Minh Nguyen · Brother · 0498 765 432" })
+      .where(eq(s.employees.id, emps[PEOPLE.findIndex((p) => p.first === "Sarah")].id));
+
     // Leave types (L5), demo balances (payroll isn't connected yet) and requests in every state.
     const [annual, personal, unpaid, lsl] = await tx
       .insert(s.leaveTypes)

@@ -5,6 +5,7 @@ import { auditLog, devices, employees, payPeriodLocks, punches, shifts, sites, t
 import { DEFAULT_TZ, zonedToUtc } from "./format";
 import { leaveBetween } from "./leave";
 import { addDays, ymdIn } from "./roster";
+import { timesheetRules } from "./settings";
 import { calcTimesheet, type TimesheetCalc } from "./timesheet-calc";
 import { type PayPeriod, payPeriodAt } from "./workforce";
 
@@ -67,7 +68,8 @@ function countable<T extends { createdAt: Date }>(rows: T[], lockedAt: Date | nu
 /** T2: every employee with rostered or worked time in the pay period. */
 export async function periodTimesheets(tx: Tx, tenantId: string, opts: { period?: string; siteId?: string; now?: Date } = {}) {
   const now = opts.now ?? new Date();
-  const { period, ended, prev, next } = await resolvePeriod(tx, tenantId, opts.period, now);
+  const { tenant, period, ended, prev, next } = await resolvePeriod(tx, tenantId, opts.period, now);
+  const rules = timesheetRules(tenant.timesheetRules);
   const [siteRows, staff, punchRows, shiftRows, approvals, [lock]] = await sequential([
     tx.select({ id: sites.id, name: sites.name }).from(sites).orderBy(asc(sites.name)),
     tx.select().from(employees).orderBy(asc(employees.firstName), asc(employees.lastName)),
@@ -92,7 +94,7 @@ export async function periodTimesheets(tx: Tx, tenantId: string, opts: { period?
         punchRows.filter((p) => p.employeeId === e.id),
         lock?.lockedAt ?? null,
       );
-      const calc = calcTimesheet({ punches: mine, shifts: shiftRows.filter((s) => s.employeeId === e.id), today, tz: DEFAULT_TZ });
+      const calc = calcTimesheet({ punches: mine, shifts: shiftRows.filter((s) => s.employeeId === e.id), today, tz: DEFAULT_TZ, rules });
       const approval = approvals.find((a) => a.employeeId === e.id);
       const changedSinceApproval = !!approval && mine.some((p) => p.createdAt > approval.approvedAt);
       return { employee: e, site: e.siteId ? (siteName.get(e.siteId) ?? "—") : "—", calc, approval, status: statusOf(calc, { locked: !!lock, approval, ended, changedSinceApproval }) };
@@ -118,7 +120,8 @@ export async function employeeTimesheet(tx: Tx, tenantId: string, employeeId: st
   const now = opts.now ?? new Date();
   const [employee] = await tx.select().from(employees).where(eq(employees.id, employeeId));
   if (!employee) return null;
-  const { period, ended, prev, next } = await resolvePeriod(tx, tenantId, opts.period, now);
+  const { tenant, period, ended, prev, next } = await resolvePeriod(tx, tenantId, opts.period, now);
+  const rules = timesheetRules(tenant.timesheetRules);
   const key = timesheetKey(employeeId, period.startYmd);
   const [site, punchRows, shiftRows, [approval], [lock], activity, leave] = await sequential([
     employee.siteId ? tx.select().from(sites).where(eq(sites.id, employee.siteId)) : Promise.resolve([]),
@@ -155,7 +158,7 @@ export async function employeeTimesheet(tx: Tx, tenantId: string, employeeId: st
   const editorIds = [...new Set(punchRows.map((p) => p.editedBy).filter((x): x is string => !!x))];
   const editors = editorIds.length ? await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, editorIds)) : [];
   const counted = countable(punchRows, lock?.lockedAt ?? null);
-  const calc = calcTimesheet({ punches: counted, shifts: shiftRows, today: ymdIn(now), tz: DEFAULT_TZ });
+  const calc = calcTimesheet({ punches: counted, shifts: shiftRows, today: ymdIn(now), tz: DEFAULT_TZ, rules });
   const changedSinceApproval = !!approval && counted.some((p) => p.createdAt > approval.approvedAt);
 
   return {
