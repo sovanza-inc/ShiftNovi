@@ -2,11 +2,11 @@ import { CircleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Logo } from "@/components/logo";
+import { Logo } from "@/components/shell/logo";
 import { buttonClass } from "@/components/ui";
 import { AcceptForm } from "./accept-form";
 import { connection } from "next/server";
-import { findInvite } from "@/lib/invites";
+import { findInvite } from "@/lib/auth/invites";
 
 export const metadata: Metadata = { title: "Accept invite" };
 

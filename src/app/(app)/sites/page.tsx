@@ -4,7 +4,7 @@ import Link from "next/link";
 import { buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { employees, sites, teams, users } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Sites & teams" };
 

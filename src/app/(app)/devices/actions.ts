@@ -7,7 +7,7 @@ import { z } from "zod";
 import { asSystem, withTenant } from "@/db";
 import { auditLog, deviceCommands, devices, deviceUsers, employees, punches, sites, unknownDevices } from "@/db/schema";
 import { newCommandCode, SAFE_COMMANDS, type SafeCommand, verifySumCommand } from "@/lib/zk/protocol";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export type FormState = { error?: string; ok?: string };
 

@@ -1,5 +1,5 @@
 import { ComingSoon, PageHeader } from "@/components/ui";
-import { requireSuperAdmin } from "@/lib/session";
+import { requireSuperAdmin } from "@/lib/auth/session";
 
 export const metadata = { title: "Plans" };
 

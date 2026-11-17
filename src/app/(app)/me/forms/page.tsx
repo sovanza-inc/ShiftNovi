@@ -1,5 +1,5 @@
 import { ComingSoon, PageHeader } from "@/components/ui";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Starter forms" };
 
@@ -8,7 +8,7 @@ export default async function FormsPage() {
   return (
     <>
       <PageHeader title="Starter forms" />
-      <ComingSoon title="Starter forms" items={["Tax file number declaration and super choice","Bank details and emergency contact","Site induction checklist"]} />
+      <ComingSoon title="Starter forms" items={["Tax file number declaration and super choice", "Bank details and emergency contact", "Site induction checklist"]} />
     </>
   );
 }

@@ -1,12 +1,11 @@
 import { eq } from "drizzle-orm";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Badge, PageHeader } from "@/components/ui";
+import { BackLink, Badge, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { devices, sites } from "@/db/schema";
-import { deviceHealth, healthLabel, healthTone } from "@/lib/devices";
-import { requireRole } from "@/lib/session";
+import { deviceHealth, healthLabel, healthTone } from "@/lib/attendance/devices";
+import { requireRole } from "@/lib/auth/session";
 import { GeofenceEditor } from "./geofence-editor";
 
 export const metadata = { title: "Site geofence" };
@@ -17,15 +16,16 @@ export default async function SiteGeofencePage({ params }: PageProps<"/sites/[id
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [[site], terminals] = await withTenant(active.tenantId, (tx) =>
-    sequential([tx.select().from(sites).where(eq(sites.id, id)), tx.select({ id: devices.id, name: devices.name, status: devices.status, lastSeenAt: devices.lastSeenAt }).from(devices).where(eq(devices.siteId, id))]),
+    sequential([
+      tx.select().from(sites).where(eq(sites.id, id)),
+      tx.select({ id: devices.id, name: devices.name, status: devices.status, lastSeenAt: devices.lastSeenAt }).from(devices).where(eq(devices.siteId, id)),
+    ]),
   );
   if (!site) notFound();
 
   return (
     <>
-      <Link href="/sites" className="mb-3 inline-flex items-center gap-1.5 text-xs text-subtle hover:text-ink">
-        <ArrowLeft className="size-3.5" /> Sites & teams
-      </Link>
+      <BackLink href="/sites">Sites & teams</BackLink>
       <PageHeader title={`${site.name} · Geofence`} meta={`${site.address ?? "No address"} · Checked when an employee clocks in online.`} />
       <GeofenceEditor
         site={{ id: site.id, address: site.address, lat: Number(site.latitude ?? -33.8688), lng: Number(site.longitude ?? 151.2093), radiusM: site.radiusM, budgetHours: site.budgetHours }}

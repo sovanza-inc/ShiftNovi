@@ -2,7 +2,7 @@ import { ArrowRight, ChartNoAxesCombined, Clock3, CreditCard, Fingerprint, KeyRo
 import Link from "next/link";
 import { Avatar, Badge, Card, CardHeader, cn, EmptyState, type Tone } from "@/components/ui";
 import { fmtTime } from "@/lib/format";
-import type { WorkforceOverview } from "@/lib/workforce";
+import type { WorkforceOverview } from "@/lib/attendance/workforce";
 
 const nf = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
@@ -81,7 +81,12 @@ export type Metric = keyof typeof METRICS;
 
 /** Figma "Labour hours vs budget": area for actual, dashed line for what was rostered, metric tabs. */
 export function LabourChart({ o, metric, baseHref }: { o: WorkforceOverview; metric: Metric; baseHref: string }) {
-  const W = 704, H = 240, L = 36, R = 8, T = 12, B = 30;
+  const W = 704,
+    H = 240,
+    L = 36,
+    R = 8,
+    T = 12,
+    B = 30;
   const values = o.series.map((d) => (metric === "cost" ? d.cost : metric === "overtime" ? d.overtime : d.actual));
   const planned = o.series.map((d) => (metric === "cost" ? d.plannedCost : metric === "overtime" ? 0 : d.planned));
   const max = Math.max(1, ...values, ...planned) * 1.1;
@@ -109,8 +114,12 @@ export function LabourChart({ o, metric, baseHref }: { o: WorkforceOverview; met
           <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] leading-4 text-subtle">
             {metric === "hours" ? (
               <>
-                <span>Actual <b className="font-medium text-ink">{fmtHours(o.hours)} h</b></span>
-                <span>Budget <b className="font-medium text-ink">{fmtHours(o.budgetHours)} h</b></span>
+                <span>
+                  Actual <b className="font-medium text-ink">{fmtHours(o.hours)} h</b>
+                </span>
+                <span>
+                  Budget <b className="font-medium text-ink">{fmtHours(o.budgetHours)} h</b>
+                </span>
                 <span>·</span>
                 <span className={variance > 0 ? "font-medium text-warning" : "font-medium text-success"}>
                   {variance > 0 ? "+" : "−"}
@@ -118,23 +127,38 @@ export function LabourChart({ o, metric, baseHref }: { o: WorkforceOverview; met
                 </span>
               </>
             ) : metric === "cost" ? (
-              <span>Labour cost so far <b className="font-medium text-ink">{fmtMoney(total)}</b> of {fmtMoney(o.budgetCost)} budget</span>
+              <span>
+                Labour cost so far <b className="font-medium text-ink">{fmtMoney(total)}</b> of {fmtMoney(o.budgetCost)} budget
+              </span>
             ) : (
-              <span>Hours beyond rostered shift length <b className="font-medium text-ink">{fmtHours(total)} h</b> this period</span>
+              <span>
+                Hours beyond rostered shift length <b className="font-medium text-ink">{fmtHours(total)} h</b> this period
+              </span>
             )}
           </p>
         </div>
         <nav aria-label="Chart metric" className="flex h-8 items-center rounded-lg border border-line bg-canvas/60 p-0.5 text-[11px]">
           {(Object.keys(METRICS) as Metric[]).map((m) => (
-            <Link key={m} href={`${baseHref}${baseHref.includes("?") ? "&" : "?"}metric=${m}`} scroll={false} className={cn("rounded-md px-4 py-1.5", m === metric ? "bg-white font-semibold text-ink shadow-sm" : "text-subtle hover:text-ink")}>
+            <Link
+              key={m}
+              href={`${baseHref}${baseHref.includes("?") ? "&" : "?"}metric=${m}`}
+              scroll={false}
+              className={cn("rounded-md px-4 py-1.5", m === metric ? "bg-white font-semibold text-ink shadow-sm" : "text-subtle hover:text-ink")}
+            >
               {METRICS[m]}
             </Link>
           ))}
         </nav>
       </div>
       <div className="mt-3 flex gap-5 text-[10px] text-subtle">
-        <span className="flex items-center gap-1.5"><span className="h-0.5 w-3.5 rounded bg-primary" /> Actual</span>
-        {metric !== "overtime" && <span className="flex items-center gap-1.5"><span className="h-0 w-3.5 border-t border-dashed border-faint" /> Rostered</span>}
+        <span className="flex items-center gap-1.5">
+          <span className="h-0.5 w-3.5 rounded bg-primary" /> Actual
+        </span>
+        {metric !== "overtime" && (
+          <span className="flex items-center gap-1.5">
+            <span className="h-0 w-3.5 border-t border-dashed border-faint" /> Rostered
+          </span>
+        )}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`Labour ${METRICS[metric].toLowerCase()} by day this pay period`}>
         <defs>
@@ -146,7 +170,9 @@ export function LabourChart({ o, metric, baseHref }: { o: WorkforceOverview; met
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="#EFF2F5" />
-            <text x={L - 8} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#8D9CB0">{fmt(t)}</text>
+            <text x={L - 8} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#8D9CB0">
+              {fmt(t)}
+            </text>
           </g>
         ))}
         {o.series.map((d, i) => (
@@ -252,7 +278,7 @@ export function TodayShifts({ o, page, pageHref }: { o: WorkforceOverview; page:
               </thead>
               <tbody>
                 {slice.map((r) => {
-                  const Icon = r.clockedInAt ? (r.source === "mobile" ? Smartphone : verifyIcon[r.verifyMode ?? ""] ?? ScanFace) : Clock3;
+                  const Icon = r.clockedInAt ? (r.source === "mobile" ? Smartphone : (verifyIcon[r.verifyMode ?? ""] ?? ScanFace)) : Clock3;
                   const weak = r.verifyMode === "card" || r.verifyMode === "password";
                   const pill = statusPill[r.status];
                   return (
@@ -274,7 +300,11 @@ export function TodayShifts({ o, page, pageHref }: { o: WorkforceOverview; page:
                       </td>
                       <td className={cn("px-3 font-medium", r.late ? "text-warning" : "text-ink")}>{r.clockedInAt ? fmtTime(r.clockedInAt) : "—"}</td>
                       <td className="px-3">
-                        <Icon className={cn("size-5", weak ? "text-warning" : "text-subtle")} strokeWidth={1.75} aria-label={r.verifyMode ?? (r.source === "mobile" ? "Mobile app" : "Not clocked in")} />
+                        <Icon
+                          className={cn("size-5", weak ? "text-warning" : "text-subtle")}
+                          strokeWidth={1.75}
+                          aria-label={r.verifyMode ?? (r.source === "mobile" ? "Mobile app" : "Not clocked in")}
+                        />
                       </td>
                       <td className="px-4">
                         <Badge tone={pill.tone}>{pill.text}</Badge>

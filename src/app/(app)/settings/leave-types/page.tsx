@@ -1,13 +1,11 @@
 import { asc, count } from "drizzle-orm";
 import Link from "next/link";
-import { ActionForm } from "@/components/action-form";
-import { Drawer } from "@/components/drawer";
-import { Badge, buttonClass, Card, cn, PageHeader } from "@/components/ui";
+import { ActionForm, Badge, buttonClass, Card, cn, Drawer, fieldClass, Notice, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { leaveRequests, leaveTypes } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { saveLeaveType } from "../actions";
-import { field, SettingsTabs } from "../tabs";
+import { SettingsTabs } from "../tabs";
 
 export const metadata = { title: "Leave types" };
 
@@ -45,7 +43,7 @@ export default async function LeaveTypesPage({ searchParams }: PageProps<"/setti
         }
       />
       <SettingsTabs current="/settings/leave-types" role={active.role} />
-      {sp.saved === "1" && <div className="mb-4 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">Leave type saved.</div>}
+      {sp.saved === "1" && <Notice>Leave type saved.</Notice>}
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs whitespace-nowrap">
@@ -88,11 +86,11 @@ export default async function LeaveTypesPage({ searchParams }: PageProps<"/setti
             {editing && <input type="hidden" name="id" value={editing.id} />}
             <label className="grid gap-1.5 text-xs text-ink">
               Name
-              <input name="name" defaultValue={editing?.name} required className={field} placeholder="e.g. Study leave" />
+              <input name="name" defaultValue={editing?.name} required className={fieldClass} placeholder="e.g. Study leave" />
             </label>
             <label className="grid gap-1.5 text-xs text-ink">
               Payroll leave type code
-              <input name="payrollCode" defaultValue={editing?.payrollCode ?? ""} className={field} placeholder="e.g. ANNUAL" />
+              <input name="payrollCode" defaultValue={editing?.payrollCode ?? ""} className={fieldClass} placeholder="e.g. ANNUAL" />
               <span className="text-[11px] text-subtle">Matched to your payroll provider’s leave type when approved leave is exported.</span>
             </label>
             {check("paid", "Paid leave", editing?.paid ?? true, "Unpaid leave is still exported so payroll knows about the absence.")}

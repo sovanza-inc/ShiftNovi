@@ -1,22 +1,19 @@
 import { eq } from "drizzle-orm";
-import { Building2, Download, IdCard, KeyRound, LogOut, MapPin, ShieldCheck, Users } from "lucide-react";
+import { Building2, Download, IdCard, KeyRound, LogOut, MapPin, ShieldCheck } from "lucide-react";
 import { cookies } from "next/headers";
 import { signOut } from "@/auth";
-import { ActionForm } from "@/components/action-form";
-import { Avatar, Badge, buttonClass, Card, EmptyState, PageHeader } from "@/components/ui";
+import { ActionForm, Avatar, Badge, buttonClass, Card, fieldClass, NotLinked, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { tenants, users } from "@/db/schema";
-import { locationConsent, myEmployee } from "@/lib/employee";
-import { HOME_COOKIE } from "@/lib/home-cookie";
-import { requireRole } from "@/lib/session";
+import { locationConsent, myEmployee } from "@/lib/people/employee";
+import { HOME_COOKIE } from "@/lib/auth/home-cookie";
+import { requireRole } from "@/lib/auth/session";
 import { locationSettings } from "@/lib/settings";
 import { recordLocationConsent } from "../clock/actions";
 import { changePassword, saveProfile } from "./actions";
+import { fmtLongDate } from "@/lib/format";
 
 export const metadata = { title: "Profile & privacy" };
-
-const field = "h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15 read-only:bg-canvas read-only:text-subtle";
-const fmtDay = (d: Date) => new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney" }).format(d);
 
 /** Figma EW10: personal details, password, location consent and a copy of your data. */
 export default async function ProfilePage() {
@@ -32,11 +29,7 @@ export default async function ProfilePage() {
     return { me, consent, settings: locationSettings(t.s), login: u };
   });
   if (!data) {
-    return (
-      <Card>
-        <EmptyState icon={<Users className="size-5" />} title="Your employee profile isn't linked yet" detail="Ask your manager to link your login to your employee record." />
-      </Card>
-    );
+    return <NotLinked />;
   }
   const { me, consent, settings, login } = data;
   const e = me.e;
@@ -92,27 +85,27 @@ export default async function ProfilePage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="grid gap-1.5 text-xs text-ink">
                   Name
-                  <input value={name} readOnly className={field} />
+                  <input value={name} readOnly className={fieldClass} />
                 </label>
                 <label className="grid gap-1.5 text-xs text-ink">
                   Employee ID
-                  <input value={e.code} readOnly className={field} />
+                  <input value={e.code} readOnly className={fieldClass} />
                 </label>
                 <label className="grid gap-1.5 text-xs text-ink">
                   Phone
-                  <input name="phone" defaultValue={e.phone ?? ""} inputMode="tel" autoComplete="tel" className={field} />
+                  <input name="phone" defaultValue={e.phone ?? ""} inputMode="tel" autoComplete="tel" className={fieldClass} />
                 </label>
                 <label className="grid gap-1.5 text-xs text-ink">
                   Contact email
-                  <input name="email" type="email" defaultValue={e.email ?? ""} autoComplete="email" className={field} />
+                  <input name="email" type="email" defaultValue={e.email ?? ""} autoComplete="email" className={fieldClass} />
                 </label>
                 <label className="grid gap-1.5 text-xs text-ink">
                   Home address
-                  <input name="address" defaultValue={e.address ?? ""} autoComplete="street-address" className={field} />
+                  <input name="address" defaultValue={e.address ?? ""} autoComplete="street-address" className={fieldClass} />
                 </label>
                 <label className="grid gap-1.5 text-xs text-ink">
                   Emergency contact
-                  <input name="emergencyContact" defaultValue={e.emergencyContact ?? ""} placeholder="Name · relationship · phone" className={field} />
+                  <input name="emergencyContact" defaultValue={e.emergencyContact ?? ""} placeholder="Name · relationship · phone" className={fieldClass} />
                 </label>
               </div>
               <p className="text-[11px] text-subtle">Your name and employee ID are managed by your admin. You sign in with {login.email}.</p>
@@ -125,9 +118,9 @@ export default async function ProfilePage() {
                 <KeyRound className="size-4 text-subtle" /> Change password
               </h2>
               <ActionForm action={changePassword} submit="Change password">
-                <input name="current" type="password" required placeholder="Current password" autoComplete="current-password" className={field} />
-                <input name="next" type="password" required minLength={10} placeholder="New password (10+ characters)" autoComplete="new-password" className={field} />
-                <input name="confirm" type="password" required placeholder="Confirm new password" autoComplete="new-password" className={field} />
+                <input name="current" type="password" required placeholder="Current password" autoComplete="current-password" className={fieldClass} />
+                <input name="next" type="password" required minLength={10} placeholder="New password (10+ characters)" autoComplete="new-password" className={fieldClass} />
+                <input name="confirm" type="password" required placeholder="Confirm new password" autoComplete="new-password" className={fieldClass} />
               </ActionForm>
             </Card>
             <Card className="p-6">
@@ -137,7 +130,9 @@ export default async function ProfilePage() {
               <p className="mb-4 text-xs leading-5 text-subtle">Used only when you clock in online. Site terminals don’t need it.</p>
               {consent?.decision === "accepted" && current ? (
                 <>
-                  <Badge tone="success">Accepted · version {consent.version} · {fmtDay(consent.at)}</Badge>
+                  <Badge tone="success">
+                    Accepted · version {consent.version} · {fmtLongDate(consent.at)}
+                  </Badge>
                   <form action={recordLocationConsent.bind(null, "withdrawn")} className="mt-4">
                     <button className={buttonClass.secondary}>Withdraw consent</button>
                   </form>

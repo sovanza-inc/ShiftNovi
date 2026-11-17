@@ -5,11 +5,12 @@ import Link from "next/link";
 import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { asSystem, sequential, withTenant } from "@/db";
 import { devices, punches, sites } from "@/db/schema";
-import { deviceHealth, healthLabel, healthTone } from "@/lib/devices";
-import { fmtAgo, startOfToday } from "@/lib/format";
-import { recentUnknownDevices } from "@/lib/queries";
-import { requireRole } from "@/lib/session";
+import { deviceHealth, healthLabel, healthTone } from "@/lib/attendance/devices";
+import { fmtAgo } from "@/lib/format";
+import { recentUnknownDevices } from "@/lib/attendance/queries";
+import { requireRole } from "@/lib/auth/session";
 import { AddDeviceForm } from "./add-device-form";
+import { startOfToday } from "@/lib/dates";
 
 export const metadata = { title: "Devices" };
 

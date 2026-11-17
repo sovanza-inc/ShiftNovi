@@ -7,10 +7,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { type Tx, withTenant } from "@/db";
 import { auditLog, employees, payPeriodLocks, punches, tenants, timesheetApprovals } from "@/db/schema";
-import { DEFAULT_TZ, zonedToUtc } from "@/lib/format";
-import { addDays } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { employeeTimesheet, periodTimesheets, timesheetKey } from "@/lib/timesheets";
+import { DEFAULT_TZ, addDays, zonedToUtc } from "@/lib/dates";
 
 export type PunchFormState = { error?: string };
 
@@ -54,7 +53,12 @@ export async function savePunch(_prev: PunchFormState, form: FormData): Promise<
     if (await isLocked(tx, v.period)) return { error: "This pay period is locked. Ask an admin to unlock it first." };
     const [emp] = await tx.select().from(employees).where(eq(employees.id, v.employeeId));
     if (!emp) return { error: "Employee not found." };
-    const [original] = v.punchId ? await tx.select().from(punches).where(and(eq(punches.id, v.punchId), eq(punches.employeeId, emp.id), isNull(punches.voidedAt))) : [];
+    const [original] = v.punchId
+      ? await tx
+          .select()
+          .from(punches)
+          .where(and(eq(punches.id, v.punchId), eq(punches.employeeId, emp.id), isNull(punches.voidedAt)))
+      : [];
     if (v.punchId && !original) return { error: "That punch has already been changed. Refresh and try again." };
 
     let newId: string | null = null;
@@ -79,7 +83,11 @@ export async function savePunch(_prev: PunchFormState, form: FormData): Promise<
         .returning({ id: punches.id });
       newId = row.id;
     }
-    if (original) await tx.update(punches).set({ voidedAt: new Date(), replacedById: newId, reason: original.reason ?? v.reason, editedBy: original.editedBy ?? user.id }).where(eq(punches.id, original.id));
+    if (original)
+      await tx
+        .update(punches)
+        .set({ voidedAt: new Date(), replacedById: newId, reason: original.reason ?? v.reason, editedBy: original.editedBy ?? user.id })
+        .where(eq(punches.id, original.id));
     await clearApproval(tx, emp.id, v.period);
     await tx.insert(auditLog).values({
       tenantId: active.tenantId,
@@ -105,7 +113,14 @@ export async function confirmEvidence(employeeId: string, period: string, kind: 
     const ex = ts?.calc.exceptions.find((e) => e.kind === kind);
     if (!ex || !("punchIds" in ex)) return;
     await tx.update(punches).set({ reviewedAt: new Date(), reviewedBy: user.id }).where(inArray(punches.id, ex.punchIds));
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: `timesheet.confirm_${kind}`, entity: "timesheet", entityId: timesheetKey(employeeId, period), meta: { punches: ex.punchIds.length } });
+    await tx.insert(auditLog).values({
+      tenantId: active.tenantId,
+      actorUserId: user.id,
+      action: `timesheet.confirm_${kind}`,
+      entity: "timesheet",
+      entityId: timesheetKey(employeeId, period),
+      meta: { punches: ex.punchIds.length },
+    });
   });
   revalidatePath("/timesheets", "layout");
   redirect(detail(employeeId, period));
@@ -120,7 +135,14 @@ async function approveOne(tx: Tx, tenantId: string, userId: string, employeeId: 
   if (ts.calc.exceptions.length) return "exceptions";
   await clearApproval(tx, employeeId, period);
   await tx.insert(timesheetApprovals).values({ tenantId, employeeId, periodStart: period, hours: ts.calc.worked.toFixed(2), approvedBy: userId });
-  await tx.insert(auditLog).values({ tenantId, actorUserId: userId, action: "timesheet.approve", entity: "timesheet", entityId: timesheetKey(employeeId, period), meta: { hours: ts.calc.worked, overtime: ts.calc.overtime } });
+  await tx.insert(auditLog).values({
+    tenantId,
+    actorUserId: userId,
+    action: "timesheet.approve",
+    entity: "timesheet",
+    entityId: timesheetKey(employeeId, period),
+    meta: { hours: ts.calc.worked, overtime: ts.calc.overtime },
+  });
   return "approved";
 }
 
@@ -163,7 +185,14 @@ export async function lockPeriod(period: string) {
     if (!t.ended) return "open";
     if (t.rows.some((r) => r.status !== "approved")) return "unapproved";
     await tx.insert(payPeriodLocks).values({ tenantId: active.tenantId, periodStart: t.period.startYmd, periodEnd: addDays(t.period.startYmd, t.period.days - 1), lockedBy: user.id });
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "pay_period.lock", entity: "pay_period", entityId: t.period.startYmd, meta: { timesheets: t.rows.length, hours: t.rows.reduce((n, r) => n + r.calc.worked, 0) } });
+    await tx.insert(auditLog).values({
+      tenantId: active.tenantId,
+      actorUserId: user.id,
+      action: "pay_period.lock",
+      entity: "pay_period",
+      entityId: t.period.startYmd,
+      meta: { timesheets: t.rows.length, hours: t.rows.reduce((n, r) => n + r.calc.worked, 0) },
+    });
     return null;
   });
   revalidatePath("/timesheets", "layout");

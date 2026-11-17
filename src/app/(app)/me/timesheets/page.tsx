@@ -1,20 +1,25 @@
 import { eq } from "drizzle-orm";
-import { CircleHelp, Users } from "lucide-react";
-import { Badge, Card, EmptyState, Kpi, PageHeader } from "@/components/ui";
+import { CircleHelp } from "lucide-react";
+import { Badge, Card, InfoCard, Kpi, NotLinked, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { tenants } from "@/db/schema";
-import { myEmployee } from "@/lib/employee";
-import { fmtTime, verifyLabel } from "@/lib/format";
-import { ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { myEmployee } from "@/lib/people/employee";
+import { fmtDay, fmtShortDate, fmtTime, verifyLabel } from "@/lib/format";
+import { requireRole } from "@/lib/auth/session";
 import { employeeTimesheet } from "@/lib/timesheets";
-import { payPeriodAt } from "@/lib/workforce";
-import { PeriodNav, shortDate } from "../../timesheets/shared";
+import { payPeriodAt } from "@/lib/attendance/workforce";
+import { PeriodNav } from "../../timesheets/shared";
+import { ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "My timesheets" };
 
-const dayLabel = (ymd: string) => new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
-const approvalText = { locked: ["Approved", "Pay period locked"], approved: ["Approved", "Ready for payroll"], exceptions: ["In review", "Your manager is checking a punch"], needs_review: ["Pending", "Waiting for your manager"], in_progress: ["In progress", "Pay period still open"] } as const;
+const approvalText = {
+  locked: ["Approved", "Pay period locked"],
+  approved: ["Approved", "Ready for payroll"],
+  exceptions: ["In review", "Your manager is checking a punch"],
+  needs_review: ["Pending", "Waiting for your manager"],
+  in_progress: ["In progress", "Pay period still open"],
+} as const;
 
 /** Figma EW6: the employee's own hours and punch evidence. Read-only; managers make corrections. */
 export default async function MyTimesheetsPage({ searchParams }: PageProps<"/me/timesheets">) {
@@ -28,11 +33,7 @@ export default async function MyTimesheetsPage({ searchParams }: PageProps<"/me/
     return employeeTimesheet(tx, active.tenantId, me.e.id, { period: typeof sp.period === "string" ? sp.period : current.startYmd });
   });
   if (!data) {
-    return (
-      <Card>
-        <EmptyState icon={<Users className="size-5" />} title="Your employee profile isn't linked yet" detail="Ask your manager to link your login to your employee record." />
-      </Card>
-    );
+    return <NotLinked />;
   }
   const t = data;
   const flaggedDays = new Set(t.calc.exceptions.flatMap((x) => ("day" in x ? [x.day] : x.punchIds.map((id) => ymdIn(t.punches.find((p) => p.id === id)!.punchedAt)))));
@@ -55,7 +56,7 @@ export default async function MyTimesheetsPage({ searchParams }: PageProps<"/me/
       <div className="grid gap-4 sm:grid-cols-3">
         <Kpi label={t.ended ? "Pay period" : "Current period"} value={`${t.calc.worked.toFixed(1)} h`} foot={`${t.calc.ordinary.toFixed(1)} ordinary · ${t.calc.overtime.toFixed(1)} overtime`} />
         <Kpi label="Shifts worked" value={`${worked} / ${t.calc.shifts}`} foot={t.ended ? "This pay period" : "So far this pay period"} />
-        <Kpi label="Approval" value={approval} foot={t.approval ? `${approvalFoot} · ${shortDate(t.approval.approvedAt)}` : approvalFoot} />
+        <Kpi label="Approval" value={approval} foot={t.approval ? `${approvalFoot} · ${fmtShortDate(t.approval.approvedAt)}` : approvalFoot} />
       </div>
 
       <Card className="mt-5 overflow-hidden">
@@ -101,7 +102,7 @@ export default async function MyTimesheetsPage({ searchParams }: PageProps<"/me/
                           : ["Pending", "warning"];
                   return (
                     <tr key={d.ymd} className="border-b border-line-soft">
-                      <td className="h-12 px-4 text-[13px] font-medium text-ink">{dayLabel(d.ymd)}</td>
+                      <td className="h-12 px-4 text-[13px] font-medium text-ink">{fmtDay(d.ymd)}</td>
                       <td className="px-3 text-[13px] text-ink">{shift ? `${fmtTime(shift.startsAt)}–${fmtTime(shift.endsAt)}` : "Not rostered"}</td>
                       <td className="px-3 text-[13px] text-ink">
                         {ins[0] ?? "—"} – {outs.at(-1) ?? (d.inProgress ? "now" : "—")}
@@ -123,12 +124,9 @@ export default async function MyTimesheetsPage({ searchParams }: PageProps<"/me/
           {days.length} day{days.length === 1 ? "" : "s"} · Hours are less unpaid breaks · Australia/Sydney
         </div>
       </Card>
-      <Card className="mt-4 p-5">
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <CircleHelp className="size-4" /> Need a correction?
-        </p>
-        <p className="mt-1.5 text-xs text-subtle">Contact your manager. You can see your punch evidence here, but only your manager can change hours, and every change is recorded with a reason.</p>
-      </Card>
+      <InfoCard icon={<CircleHelp className="size-4" />} title="Need a correction?" className="mt-4">
+        Contact your manager. You can see your punch evidence here, but only your manager can change hours, and every change is recorded with a reason.
+      </InfoCard>
     </>
   );
 }

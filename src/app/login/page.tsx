@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@/auth";
-import { Logo } from "@/components/logo";
+import { Logo } from "@/components/shell/logo";
 import { Avatar } from "@/components/ui";
-import { HOME_COOKIE, HOME_PATHS } from "@/lib/home-cookie";
+import { HOME_COOKIE, HOME_PATHS } from "@/lib/auth/home-cookie";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -37,9 +37,7 @@ export default function LoginPage() {
       <section className="hidden h-dvh flex-col overflow-hidden bg-navy px-12 py-10 text-white lg:flex">
         <Logo reversed className="h-11" />
         <div className="flex min-h-0 flex-1 flex-col justify-center py-6">
-          <p className="text-[11px] font-medium tracking-[0.12em] text-primary uppercase">
-            Workforce management
-          </p>
+          <p className="text-[11px] font-medium tracking-[0.12em] text-primary uppercase">Workforce management</p>
           <h1 className="mt-3 text-[32px] leading-[40px] font-semibold">
             Every shift.
             <br />
@@ -47,16 +45,10 @@ export default function LoginPage() {
             <br />
             Under control.
           </h1>
-          <p className="mt-3 max-w-md text-sm leading-6 text-white/75">
-            One place to plan work, capture attendance and review the hours that
-            matter.
-          </p>
+          <p className="mt-3 max-w-md text-sm leading-6 text-white/75">One place to plan work, capture attendance and review the hours that matter.</p>
 
           {/* Illustrative product preview (static marketing content). */}
-          <div
-            aria-hidden
-            className="mt-6 hidden max-w-[510px] rounded-xl bg-white p-5 text-ink shadow-xl [@media(min-height:880px)]:block"
-          >
+          <div aria-hidden className="mt-6 hidden max-w-[510px] rounded-xl bg-white p-5 text-ink shadow-xl [@media(min-height:880px)]:block">
             <div className="flex items-center text-sm font-medium">
               Head Office
               <span className="flex-1" />
@@ -68,19 +60,13 @@ export default function LoginPage() {
               <div>
                 <p className="text-[11px] text-subtle">Labour hours</p>
                 <p className="text-2xl font-semibold text-navy">
-                  1,284{" "}
-                  <span className="text-xs font-normal text-subtle">
-                    / 1,320 h
-                  </span>
+                  1,284 <span className="text-xs font-normal text-subtle">/ 1,320 h</span>
                 </p>
               </div>
               <div>
                 <p className="text-[11px] text-subtle">On shift now</p>
                 <p className="text-2xl font-semibold text-navy">
-                  42{" "}
-                  <span className="text-xs font-normal text-subtle">
-                    of 48 people
-                  </span>
+                  42 <span className="text-xs font-normal text-subtle">of 48 people</span>
                 </p>
               </div>
             </div>
@@ -88,23 +74,10 @@ export default function LoginPage() {
               <div className="h-1 w-[97%] rounded-full bg-primary" />
             </div>
             {[
-              [
-                "Emma Wilson",
-                "/avatars/emma.png",
-                "06:00–14:00",
-                "Face verified",
-              ],
-              [
-                "Liam Nguyen",
-                "/avatars/liam.png",
-                "07:00–15:00",
-                "Attendance recorded",
-              ],
+              ["Emma Wilson", "/avatars/emma.png", "06:00–14:00", "Face verified"],
+              ["Liam Nguyen", "/avatars/liam.png", "07:00–15:00", "Attendance recorded"],
             ].map(([n, p, t, s]) => (
-              <div
-                key={n}
-                className="mt-3 flex items-center gap-3 border-t border-line-soft pt-3 text-xs"
-              >
+              <div key={n} className="mt-3 flex items-center gap-3 border-t border-line-soft pt-3 text-xs">
                 <Avatar name={n} src={p} />
                 <span>
                   <span className="block font-medium">{n}</span>
@@ -132,9 +105,7 @@ export default function LoginPage() {
             ))}
           </ul>
         </div>
-        <p className="text-xs text-white/60">
-          ShiftNovi · Built for Australian workplaces
-        </p>
+        <p className="text-xs text-white/60">ShiftNovi · Built for Australian workplaces</p>
       </section>
 
       <section className="flex h-dvh items-center justify-center overflow-y-auto px-6 py-8">
@@ -142,19 +113,13 @@ export default function LoginPage() {
           <div className="mb-8 lg:hidden">
             <Logo className="h-10" />
           </div>
-          <h2 className="text-2xl leading-8 font-semibold text-ink">
-            Sign in to ShiftNovi
-          </h2>
-          <p className="mt-2 mb-7 text-sm text-subtle">
-            Use your work email and password.
-          </p>
+          <h2 className="text-2xl leading-8 font-semibold text-ink">Sign in to ShiftNovi</h2>
+          <p className="mt-2 mb-7 text-sm text-subtle">Use your work email and password.</p>
           <LoginForm />
           <Suspense fallback={null}>
             <SignedInRedirect />
           </Suspense>
-          <p className="mt-8 text-xs text-subtle">
-            Hosted in Australia · Secure account access
-          </p>
+          <p className="mt-8 text-xs text-subtle">Hosted in Australia · Secure account access</p>
         </div>
       </section>
     </main>

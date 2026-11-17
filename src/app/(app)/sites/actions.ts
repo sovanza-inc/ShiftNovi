@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, sites } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export type GeofenceState = { error?: string; ok?: string };
 
@@ -23,7 +23,13 @@ export async function saveGeofence(siteId: string, _prev: GeofenceState, form: F
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
-  const values = { address: v.address || null, latitude: v.lat.toFixed(6), longitude: v.lng.toFixed(6), radiusM: v.radiusM, budgetHours: v.budgetHours === "" || v.budgetHours == null ? null : v.budgetHours };
+  const values = {
+    address: v.address || null,
+    latitude: v.lat.toFixed(6),
+    longitude: v.lng.toFixed(6),
+    radiusM: v.radiusM,
+    budgetHours: v.budgetHours === "" || v.budgetHours == null ? null : v.budgetHours,
+  };
   const found = await withTenant(active.tenantId, async (tx) => {
     const updated = await tx.update(sites).set(values).where(eq(sites.id, siteId)).returning({ id: sites.id });
     if (!updated.length) return false;

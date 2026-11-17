@@ -1,11 +1,10 @@
 import { count, eq } from "drizzle-orm";
-import { ActionForm } from "@/components/action-form";
-import { Card, PageHeader } from "@/components/ui";
+import { ActionForm, Card, fieldClass, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { payPeriodLocks, tenants } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { saveOrganisation } from "./actions";
-import { field, SettingsTabs } from "./tabs";
+import { SettingsTabs } from "./tabs";
 
 export const metadata = { title: "Settings" };
 
@@ -15,34 +14,36 @@ const plans: Record<string, string> = { starter: "Starter", growth: "Growth", sc
 export default async function SettingsPage() {
   const { active } = await requireRole("manager");
   const admin = active.role === "admin";
-  const [[t], [{ n: locks }]] = await withTenant(active.tenantId, (tx) => sequential([tx.select().from(tenants).where(eq(tenants.id, active.tenantId)), tx.select({ n: count() }).from(payPeriodLocks)]));
+  const [[t], [{ n: locks }]] = await withTenant(active.tenantId, (tx) =>
+    sequential([tx.select().from(tenants).where(eq(tenants.id, active.tenantId)), tx.select({ n: count() }).from(payPeriodLocks)]),
+  );
 
   const fields = (
     <>
       <label className="grid gap-1.5 text-xs text-ink">
         Organisation name
-        <input name="name" defaultValue={t.name} required disabled={!admin} className={field} />
+        <input name="name" defaultValue={t.name} required disabled={!admin} className={fieldClass} />
       </label>
       <label className="grid gap-1.5 text-xs text-ink">
         ABN
-        <input name="abn" defaultValue={t.abn ?? ""} inputMode="numeric" placeholder="11 digits" disabled={!admin} className={field} />
+        <input name="abn" defaultValue={t.abn ?? ""} inputMode="numeric" placeholder="11 digits" disabled={!admin} className={fieldClass} />
       </label>
       <label className="grid gap-1.5 text-xs text-ink">
         Time zone
-        <input value="Australia/Sydney" disabled className={field} readOnly />
+        <input value="Australia/Sydney" disabled className={fieldClass} readOnly />
         <span className="text-[11px] text-subtle">Times show in Sydney time. Per-site time zones (Adelaide, Perth) are planned.</span>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1.5 text-xs text-ink">
           Pay period
-          <select name="payPeriodDays" defaultValue={t.payPeriodDays} disabled={!admin || locks > 0} className={field}>
+          <select name="payPeriodDays" defaultValue={t.payPeriodDays} disabled={!admin || locks > 0} className={fieldClass}>
             <option value={7}>Weekly</option>
             <option value={14}>Fortnightly</option>
           </select>
         </label>
         <label className="grid gap-1.5 text-xs text-ink">
           First pay period starts (Monday)
-          <input type="date" name="payPeriodStart" defaultValue={t.payPeriodStart} disabled={!admin || locks > 0} className={field} />
+          <input type="date" name="payPeriodStart" defaultValue={t.payPeriodStart} disabled={!admin || locks > 0} className={fieldClass} />
         </label>
       </div>
       {/* Disabled inputs aren't submitted, so keep the current pay cycle when it's locked. */}
@@ -55,7 +56,7 @@ export default async function SettingsPage() {
       )}
       <label className="grid gap-1.5 text-xs text-ink">
         Week starts
-        <input value="Monday" disabled className={field} readOnly />
+        <input value="Monday" disabled className={fieldClass} readOnly />
       </label>
     </>
   );

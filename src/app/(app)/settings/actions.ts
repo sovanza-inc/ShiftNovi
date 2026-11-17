@@ -8,8 +8,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, employees, invites, leaveTypes, memberships, payPeriodLocks, tenants, users } from "@/db/schema";
-import { sha256 } from "@/lib/invites";
-import { requireRole } from "@/lib/session";
+import { sha256 } from "@/lib/auth/invites";
+import { requireRole } from "@/lib/auth/session";
 import { DEFAULT_TIMESHEET_RULES } from "@/lib/settings";
 
 export type FormState = { error?: string; ok?: string; link?: string };
@@ -39,8 +39,13 @@ export async function saveOrganisation(_prev: FormState, form: FormData): Promis
       if (n > 0) return { error: "Pay periods can't change after a period has been locked. Contact support to change your pay cycle." };
       if (new Date(`${v.payPeriodStart}T12:00:00Z`).getUTCDay() !== 1) return { error: "Pay periods start on a Monday." };
     }
-    await tx.update(tenants).set({ name: v.name, abn: v.abn || null, payPeriodDays: v.payPeriodDays, payPeriodStart: v.payPeriodStart }).where(eq(tenants.id, active.tenantId));
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "settings.organisation", entity: "tenant", entityId: active.tenantId, meta: { name: v.name, periodChanged } });
+    await tx
+      .update(tenants)
+      .set({ name: v.name, abn: v.abn || null, payPeriodDays: v.payPeriodDays, payPeriodStart: v.payPeriodStart })
+      .where(eq(tenants.id, active.tenantId));
+    await tx
+      .insert(auditLog)
+      .values({ tenantId: active.tenantId, actorUserId: user.id, action: "settings.organisation", entity: "tenant", entityId: active.tenantId, meta: { name: v.name, periodChanged } });
     revalidatePath("/", "layout");
     return { ok: "Organisation details saved." };
   });
@@ -71,12 +76,13 @@ export async function resetRules() {
   const { user, active } = await requireRole("admin");
   await withTenant(active.tenantId, async (tx) => {
     await tx.update(tenants).set({ timesheetRules: {} }).where(eq(tenants.id, active.tenantId));
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "settings.timesheet_rules", entity: "tenant", entityId: active.tenantId, meta: { ...DEFAULT_TIMESHEET_RULES, reset: true } });
+    await tx
+      .insert(auditLog)
+      .values({ tenantId: active.tenantId, actorUserId: user.id, action: "settings.timesheet_rules", entity: "tenant", entityId: active.tenantId, meta: { ...DEFAULT_TIMESHEET_RULES, reset: true } });
   });
   revalidatePath("/", "layout");
   redirect("/settings/rules");
 }
-
 
 /** S8: invite someone. Email delivery isn't connected yet, so the admin copies the one-time link from the result. */
 export async function inviteUser(_prev: FormState, form: FormData): Promise<FormState> {
@@ -95,9 +101,24 @@ export async function inviteUser(_prev: FormState, form: FormData): Promise<Form
     // Emails are citext, so this match ignores case.
     const [{ n: already }] = await tx.select({ n: count() }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(users.email, v.email));
     if (already) return { error: "That person already has access to this workspace." };
-    const [emp] = await tx.select({ id: employees.id }).from(employees).where(and(eq(employees.email, v.email), isNull(employees.userId)));
-    await tx.update(invites).set({ revokedAt: new Date() }).where(and(eq(invites.email, v.email), isNull(invites.acceptedAt), isNull(invites.revokedAt)));
-    await tx.insert(invites).values({ tenantId: active.tenantId, email: v.email, name: v.name, role: v.role, employeeId: emp?.id ?? null, tokenHash: sha256(token), invitedBy: user.id, expiresAt: new Date(Date.now() + 7 * 86400_000) });
+    const [emp] = await tx
+      .select({ id: employees.id })
+      .from(employees)
+      .where(and(eq(employees.email, v.email), isNull(employees.userId)));
+    await tx
+      .update(invites)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(invites.email, v.email), isNull(invites.acceptedAt), isNull(invites.revokedAt)));
+    await tx.insert(invites).values({
+      tenantId: active.tenantId,
+      email: v.email,
+      name: v.name,
+      role: v.role,
+      employeeId: emp?.id ?? null,
+      tokenHash: sha256(token),
+      invitedBy: user.id,
+      expiresAt: new Date(Date.now() + 7 * 86400_000),
+    });
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "user.invite", entity: "invite", entityId: v.email, meta: { role: v.role, linkedEmployee: !!emp } });
     return null;
   });
@@ -111,7 +132,10 @@ export async function inviteUser(_prev: FormState, form: FormData): Promise<Form
 export async function revokeInvite(id: string) {
   const { user, active } = await requireRole("admin");
   await withTenant(active.tenantId, async (tx) => {
-    await tx.update(invites).set({ revokedAt: new Date() }).where(and(eq(invites.id, id), isNull(invites.acceptedAt)));
+    await tx
+      .update(invites)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(invites.id, id), isNull(invites.acceptedAt)));
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "user.invite_revoke", entity: "invite", entityId: id });
   });
   revalidatePath("/settings/users");
@@ -132,7 +156,10 @@ export async function updateMember(membershipId: string, form: FormData) {
       return;
     }
     if (m.role === "admin" && (intent === "remove" || (role.success && role.data !== "admin"))) {
-      const [{ n }] = await tx.select({ n: count() }).from(memberships).where(and(eq(memberships.role, "admin"), ne(memberships.id, m.id)));
+      const [{ n }] = await tx
+        .select({ n: count() })
+        .from(memberships)
+        .where(and(eq(memberships.role, "admin"), ne(memberships.id, m.id)));
       if (n === 0) {
         error = "last-admin";
         return;
@@ -169,7 +196,9 @@ export async function saveLeaveType(_prev: FormState, form: FormData): Promise<F
   await withTenant(active.tenantId, async (tx) => {
     if (v.id) await tx.update(leaveTypes).set(values).where(eq(leaveTypes.id, v.id));
     else await tx.insert(leaveTypes).values({ tenantId: active.tenantId, ...values, sortOrder: 99 });
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: v.id ? "leave_type.update" : "leave_type.create", entity: "leave_type", entityId: v.id || null, meta: values });
+    await tx
+      .insert(auditLog)
+      .values({ tenantId: active.tenantId, actorUserId: user.id, action: v.id ? "leave_type.update" : "leave_type.create", entity: "leave_type", entityId: v.id || null, meta: values });
   });
   revalidatePath("/settings/leave-types");
   revalidatePath("/me/leave", "layout");

@@ -1,7 +1,7 @@
 import { auditLog } from "@/db/schema";
 import { withTenant } from "@/db";
 import { isReportType, runReport, toCsv } from "@/lib/reports";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 /** P2 "Export CSV": the same report as on screen, as a file Excel opens directly. */
 export async function GET(req: Request, { params }: { params: Promise<{ type: string }> }) {

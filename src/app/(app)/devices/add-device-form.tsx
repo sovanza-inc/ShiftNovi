@@ -4,8 +4,7 @@ import { useActionState } from "react";
 import { buttonClass } from "@/components/ui";
 import { addDevice, type FormState } from "./actions";
 
-const input =
-  "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none placeholder:text-muted focus:border-primary focus:ring-3 focus:ring-primary/15";
+const input = "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm outline-none placeholder:text-muted focus:border-primary focus:ring-3 focus:ring-primary/15";
 
 export function AddDeviceForm({ sites, serial }: { sites: { id: string; name: string }[]; serial?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addDevice, {});

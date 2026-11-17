@@ -1,15 +1,15 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AppFrame } from "@/components/app-frame";
-import { ShellFallback } from "@/components/shell-fallback";
-import { UserFooter } from "@/components/user-footer";
+import { AppFrame } from "@/components/shell/app-frame";
+import { ShellFallback } from "@/components/shell/shell-fallback";
+import { UserFooter } from "@/components/shell/user-footer";
 import { sequential, withTenant } from "@/db";
 import { employees, sites } from "@/db/schema";
 import { navFor } from "@/lib/nav";
-import { unreadCount } from "@/lib/notify";
-import { getContext } from "@/lib/session";
-import { getOverview } from "@/lib/workforce";
+import { unreadCount } from "@/lib/notifications";
+import { getContext } from "@/lib/auth/session";
+import { getOverview } from "@/lib/attendance/workforce";
 
 // Every page here depends on who is signed in, so navigations block on the server by design.
 export const instant = false;
@@ -36,7 +36,10 @@ async function Shell({ children }: { children: React.ReactNode }) {
 
   if (!isStaff) {
     const [[me], unread] = await withTenant(active.tenantId, (tx) =>
-      sequential([tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)), unreadCount(tx, user.id)]),
+      sequential([
+        tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)),
+        unreadCount(tx, user.id),
+      ]),
     );
     return (
       <AppFrame

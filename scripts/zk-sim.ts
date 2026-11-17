@@ -2,9 +2,7 @@
 //   pnpm zk:sim                      -> Head Office front gate, a few punches, then polls for commands
 //   pnpm zk:sim --sn UNKNOWN123      -> shows how an unregistered terminal is refused
 //   pnpm zk:sim --url http://host:3100 --sn CKPG203560142 --polls 6
-const args = Object.fromEntries(
-  process.argv.slice(2).reduce<[string, string][]>((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []),
-);
+const args = Object.fromEntries(process.argv.slice(2).reduce<[string, string][]>((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const BASE = args.url ?? "http://localhost:3100";
 const SN = args.sn ?? "CKPG203560142";
 const POLLS = Number(args.polls ?? 3);
@@ -35,7 +33,13 @@ async function main() {
   await call(
     "POST",
     `/iclock/cdata?SN=${SN}&table=OPERLOG&Stamp=1`,
-    ["USER PIN=103\tName=Emma Wilson\tPri=0\tPasswd=\tCard=0012345\tGrp=1", "USER PIN=199\tName=New Starter\tPri=0", "FP PIN=103\tFID=0\tSize=1124\tValid=1\tTMP=SghTUzIxAAADS00", `OPLOG 4\t1\t${sydneyNow(30)}\t0\t0\t0\t0`, `OPLOG 23\t1\t${sydneyNow(20)}\t0\t0\t0\t0`].join("\n"),
+    [
+      "USER PIN=103\tName=Emma Wilson\tPri=0\tPasswd=\tCard=0012345\tGrp=1",
+      "USER PIN=199\tName=New Starter\tPri=0",
+      "FP PIN=103\tFID=0\tSize=1124\tValid=1\tTMP=SghTUzIxAAADS00",
+      `OPLOG 4\t1\t${sydneyNow(30)}\t0\t0\t0\t0`,
+      `OPLOG 23\t1\t${sydneyNow(20)}\t0\t0\t0\t0`,
+    ].join("\n"),
   );
   // 103 = Emma (face), 199 = a new PIN not yet mapped to an employee (card = weak verification).
   await call("POST", `/iclock/cdata?SN=${SN}&table=ATTLOG&Stamp=${Date.now()}`, [`103\t${sydneyNow(3)}\t0\t15\t0\t0\t0`, `199\t${sydneyNow(1)}\t0\t4\t0\t0\t0`].join("\n"));

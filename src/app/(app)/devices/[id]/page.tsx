@@ -2,16 +2,17 @@ import { and, asc, count, desc, eq, gte, max } from "drizzle-orm";
 import { ArrowLeft, CircleHelp, ShieldAlert, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PunchTable } from "@/components/punch-table";
-import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { PunchTable } from "@/components/attendance/punch-table";
+import { Badge, buttonClass, Card, cn, EmptyState, PageHeader, PillTabs } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { deviceCommands, deviceEvents, devices, deviceUsers, employees, punches, sites } from "@/db/schema";
-import { deviceHealth, healthLabel, healthTone } from "@/lib/devices";
-import { fmtAgo, fmtTime, startOfToday } from "@/lib/format";
-import { todaysPunches } from "@/lib/queries";
-import { requireRole } from "@/lib/session";
+import { deviceHealth, healthLabel, healthTone } from "@/lib/attendance/devices";
+import { fmtAgo, fmtTime } from "@/lib/format";
+import { todaysPunches } from "@/lib/attendance/queries";
+import { requireRole } from "@/lib/auth/session";
 import { opLabel, SAFE_COMMANDS, type SafeCommand } from "@/lib/zk/protocol";
 import { mapTerminalUser, queueCommand } from "../actions";
+import { startOfToday } from "@/lib/dates";
 
 export const metadata = { title: "Device" };
 
@@ -72,9 +73,18 @@ export default async function DevicePage({ params, searchParams }: PageProps<"/d
       tx.select({ id: employees.id, firstName: employees.firstName, lastName: employees.lastName, code: employees.code }).from(employees).orderBy(employees.firstName),
       tx.select().from(deviceCommands).where(eq(deviceCommands.deviceId, id)).orderBy(desc(deviceCommands.createdAt)).limit(15),
       tx.select().from(deviceEvents).where(eq(deviceEvents.deviceId, id)).orderBy(desc(deviceEvents.occurredAt)).limit(30),
-      tx.select({ n: count(), latest: max(punches.punchedAt) }).from(punches).where(and(eq(punches.deviceId, id), gte(punches.punchedAt, since))),
-      tx.select({ at: max(punches.createdAt) }).from(punches).where(eq(punches.deviceId, id)),
-      tx.select({ n: count() }).from(deviceEvents).where(and(eq(deviceEvents.deviceId, id), eq(deviceEvents.security, true), gte(deviceEvents.occurredAt, new Date(since.getTime() - 86400_000)))),
+      tx
+        .select({ n: count(), latest: max(punches.punchedAt) })
+        .from(punches)
+        .where(and(eq(punches.deviceId, id), gte(punches.punchedAt, since))),
+      tx
+        .select({ at: max(punches.createdAt) })
+        .from(punches)
+        .where(eq(punches.deviceId, id)),
+      tx
+        .select({ n: count() })
+        .from(deviceEvents)
+        .where(and(eq(deviceEvents.deviceId, id), eq(deviceEvents.security, true), gte(deviceEvents.occurredAt, new Date(since.getTime() - 86400_000)))),
     ]);
     return { ...row, recent, terminalUsers, staff, commands, events, today, lastUpload: lastUpload?.at ?? null, security24h: security24h.n };
   });
@@ -103,19 +113,7 @@ export default async function DevicePage({ params, searchParams }: PageProps<"/d
         }
       />
 
-      <nav aria-label="Device sections" className="mb-5 flex flex-wrap gap-2">
-        {(Object.keys(TABS) as Tab[]).map((t) => (
-          <Link
-            key={t}
-            href={href(t)}
-            scroll={false}
-            aria-current={tab === t ? "page" : undefined}
-            className={cn("rounded-md border px-3 py-1.5 text-xs", tab === t ? "border-pale bg-pale font-medium text-navy" : "border-line bg-white text-ink hover:border-primary/40")}
-          >
-            {TABS[t]}
-          </Link>
-        ))}
-      </nav>
+      <PillTabs label="Device sections" className="mb-5" items={(Object.keys(TABS) as Tab[]).map((t) => ({ href: href(t), label: TABS[t], active: tab === t }))} />
 
       {tab === "overview" && (
         <>
@@ -162,9 +160,24 @@ export default async function DevicePage({ params, searchParams }: PageProps<"/d
           <Rows
             title="What this terminal sends"
             rows={[
-              ["Attendance records", <Badge key="a" tone="success">Real time</Badge>],
-              ["Operation log", <Badge key="o" tone="success">On</Badge>],
-              ["User names and PINs", <Badge key="u" tone="success">On</Badge>],
+              [
+                "Attendance records",
+                <Badge key="a" tone="success">
+                  Real time
+                </Badge>,
+              ],
+              [
+                "Operation log",
+                <Badge key="o" tone="success">
+                  On
+                </Badge>,
+              ],
+              [
+                "User names and PINs",
+                <Badge key="u" tone="success">
+                  On
+                </Badge>,
+              ],
               ["Check-in interval", "Every 10 seconds"],
               ["Retry after network error", "30 seconds"],
             ]}
@@ -197,7 +210,9 @@ export default async function DevicePage({ params, searchParams }: PageProps<"/d
                 </form>
               ))}
             </div>
-            <p className="mt-3 text-[11px] leading-4 text-subtle">The terminal picks commands up on its next check-in (about 10 seconds). Deleting data on terminals isn&apos;t possible from ShiftNovi.</p>
+            <p className="mt-3 text-[11px] leading-4 text-subtle">
+              The terminal picks commands up on its next check-in (about 10 seconds). Deleting data on terminals isn&apos;t possible from ShiftNovi.
+            </p>
           </Card>
           <CommandList commands={data.commands} />
         </div>
@@ -242,7 +257,9 @@ export default async function DevicePage({ params, searchParams }: PageProps<"/d
               </div>
             </dl>
             {lastCheck?.result?.AttlogSum !== undefined && (
-              <p className="mt-3">{Number(lastCheck.result.AttlogSum) === data.today.n ? <Badge tone="success">Counts match</Badge> : <Badge tone="warning">Counts differ — re-upload all punches</Badge>}</p>
+              <p className="mt-3">
+                {Number(lastCheck.result.AttlogSum) === data.today.n ? <Badge tone="success">Counts match</Badge> : <Badge tone="warning">Counts differ — re-upload all punches</Badge>}
+              </p>
             )}
             <form action={queueCommand.bind(null, d.id, "verify_today")} className="mt-4">
               <button className={cn(buttonClass.primary, "w-full")}>Check now</button>

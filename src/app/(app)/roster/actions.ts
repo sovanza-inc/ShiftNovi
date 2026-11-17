@@ -6,10 +6,10 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, employees, leaveRequests, shiftClaims, shifts, sites } from "@/db/schema";
-import { DEFAULT_TZ, zonedToUtc } from "@/lib/format";
-import { addDays, shiftTimes } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
-import { notify } from "@/lib/notify";
+import { shiftTimes } from "@/lib/roster";
+import { requireRole } from "@/lib/auth/session";
+import { notify } from "@/lib/notifications";
+import { DEFAULT_TZ, addDays, zonedToUtc } from "@/lib/dates";
 
 export type ShiftFormState = { error?: string };
 
@@ -66,7 +66,14 @@ export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<
     const values = { siteId: site.id, employeeId: v.employeeId || null, ...times, breakMinutes: v.breakMinutes, role: v.role || null, status: "draft" as const };
     if (v.id) await tx.update(shifts).set(values).where(eq(shifts.id, v.id));
     else await tx.insert(shifts).values({ tenantId: active.tenantId, ...values });
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: v.id ? "shift.update" : "shift.create", entity: "shift", entityId: v.id || null, meta: { day: v.day, start: v.start, end: v.end } });
+    await tx.insert(auditLog).values({
+      tenantId: active.tenantId,
+      actorUserId: user.id,
+      action: v.id ? "shift.update" : "shift.create",
+      entity: "shift",
+      entityId: v.id || null,
+      meta: { day: v.day, start: v.start, end: v.end },
+    });
     return null;
   });
   if (result) return result;
@@ -95,8 +102,14 @@ export async function copyLastWeek(week: string, filter: string) {
   const cur = weekRange(week);
   await withTenant(active.tenantId, async (tx) => {
     const siteCond = filter ? eq(shifts.siteId, filter) : undefined;
-    const source = await tx.select().from(shifts).where(and(gte(shifts.startsAt, prev.from), lt(shifts.startsAt, prev.to), siteCond));
-    const existing = await tx.select().from(shifts).where(and(gte(shifts.startsAt, cur.from), lt(shifts.startsAt, cur.to), siteCond));
+    const source = await tx
+      .select()
+      .from(shifts)
+      .where(and(gte(shifts.startsAt, prev.from), lt(shifts.startsAt, prev.to), siteCond));
+    const existing = await tx
+      .select()
+      .from(shifts)
+      .where(and(gte(shifts.startsAt, cur.from), lt(shifts.startsAt, cur.to), siteCond));
     const key = (s: { employeeId: string | null; startsAt: Date }) => `${s.employeeId}|${s.startsAt.getTime()}`;
     const taken = new Set(existing.map(key));
     // Shift by wall-clock week so daylight-saving changes don't move start times.
@@ -136,9 +149,22 @@ export async function publishWeek(week: string, filter: string, form: FormData) 
       .from(shifts)
       .where(and(eq(shifts.status, "draft"), gte(shifts.startsAt, from), lt(shifts.startsAt, to), filter ? eq(shifts.siteId, filter) : undefined));
     if (!drafts.length) return;
-    await tx.update(shifts).set({ status: "published" }).where(inArray(shifts.id, drafts.map((d) => d.id)));
+    await tx
+      .update(shifts)
+      .set({ status: "published" })
+      .where(
+        inArray(
+          shifts.id,
+          drafts.map((d) => d.id),
+        ),
+      );
     if (form.get("push") || form.get("email"))
-      await notify(tx, active.tenantId, { employeeIds: [...new Set(drafts.map((d) => d.employeeId).filter((x): x is string => !!x))] }, { kind: "roster", title: "Your roster was updated", detail: `Week of ${week}. Check your shifts.`, href: "/me/roster" });
+      await notify(
+        tx,
+        active.tenantId,
+        { employeeIds: [...new Set(drafts.map((d) => d.employeeId).filter((x): x is string => !!x))] },
+        { kind: "roster", title: "Your roster was updated", detail: `Week of ${week}. Check your shifts.`, href: "/me/roster" },
+      );
     await tx.insert(auditLog).values({
       tenantId: active.tenantId,
       actorUserId: user.id,
@@ -160,7 +186,10 @@ export async function publishWeek(week: string, filter: string, form: FormData) 
 export async function approveClaim(claimId: string, week: string, filter: string) {
   const { user, active } = await requireRole("manager");
   await withTenant(active.tenantId, async (tx) => {
-    const [claim] = await tx.select().from(shiftClaims).where(and(eq(shiftClaims.id, claimId), eq(shiftClaims.status, "pending")));
+    const [claim] = await tx
+      .select()
+      .from(shiftClaims)
+      .where(and(eq(shiftClaims.id, claimId), eq(shiftClaims.status, "pending")));
     if (!claim) return;
     const [shift] = await tx.select().from(shifts).where(eq(shifts.id, claim.shiftId));
     if (!shift || shift.employeeId) return;
@@ -179,9 +208,16 @@ export async function approveClaim(claimId: string, week: string, filter: string
       .set({ status: "declined", decidedBy: user.id, decidedAt: new Date() })
       .where(and(eq(shiftClaims.shiftId, shift.id), eq(shiftClaims.status, "pending")))
       .returning({ employeeId: shiftClaims.employeeId });
-    const when = new Intl.DateTimeFormat("en-AU", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" }).format(shift.startsAt);
+    const when = new Intl.DateTimeFormat("en-AU", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" }).format(
+      shift.startsAt,
+    );
     await notify(tx, active.tenantId, { employeeIds: [claim.employeeId] }, { kind: "roster", title: "Your shift claim was approved", detail: `${when} is now on your roster.`, href: "/me/roster" });
-    await notify(tx, active.tenantId, { employeeIds: others.map((o) => o.employeeId) }, { kind: "roster", title: "An open shift you claimed was filled", detail: when, href: "/me/open-shifts?tab=claims" });
+    await notify(
+      tx,
+      active.tenantId,
+      { employeeIds: others.map((o) => o.employeeId) },
+      { kind: "roster", title: "An open shift you claimed was filled", detail: when, href: "/me/open-shifts?tab=claims" },
+    );
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "shift.claim_approve", entity: "shift", entityId: shift.id, meta: { employeeId: claim.employeeId } });
   });
   revalidatePath("/roster");

@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { signIn } from "@/auth";
 import { asSystem } from "@/db";
 import { memberships, users } from "@/db/schema";
-import { HOME_COOKIE } from "@/lib/home-cookie";
+import { HOME_COOKIE } from "@/lib/auth/home-cookie";
 
 export type LoginState = { error?: string; email?: string };
 

@@ -4,7 +4,7 @@ import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { auditLog, users } from "@/db/schema";
 import { fmtAgo } from "@/lib/format";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Audit log" };
 
@@ -18,12 +18,7 @@ const actionLabel: Record<string, string> = {
 export default async function AuditPage() {
   const { active } = await requireRole("admin");
   const rows = await withTenant(active.tenantId, (tx) =>
-    tx
-      .select({ a: auditLog, who: users.name, photo: users.photoUrl })
-      .from(auditLog)
-      .leftJoin(users, eq(users.id, auditLog.actorUserId))
-      .orderBy(desc(auditLog.createdAt))
-      .limit(100),
+    tx.select({ a: auditLog, who: users.name, photo: users.photoUrl }).from(auditLog).leftJoin(users, eq(users.id, auditLog.actorUserId)).orderBy(desc(auditLog.createdAt)).limit(100),
   );
 
   return (
@@ -57,7 +52,13 @@ export default async function AuditPage() {
                         {actionLabel[a.action] ?? a.action}
                       </Badge>
                     </td>
-                    <td className="max-w-md truncate px-3 font-mono text-[11px] text-subtle">{a.meta ? Object.entries(a.meta).map(([k, v]) => `${k}: ${String(v)}`).join(" · ") : "—"}</td>
+                    <td className="max-w-md truncate px-3 font-mono text-[11px] text-subtle">
+                      {a.meta
+                        ? Object.entries(a.meta)
+                            .map(([k, v]) => `${k}: ${String(v)}`)
+                            .join(" · ")
+                        : "—"}
+                    </td>
                     <td className="px-4 text-subtle">{fmtAgo(a.createdAt)}</td>
                   </tr>
                 ))}

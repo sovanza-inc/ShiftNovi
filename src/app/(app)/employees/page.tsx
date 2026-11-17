@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Avatar, Badge, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { devices, deviceUsers, employees, sites, teams, tenants } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Employees" };
 
@@ -78,7 +78,13 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
             <span className="flex-1" />
             <form className="flex h-9 w-full items-center gap-2 rounded-md border border-line bg-canvas/60 px-2.5 sm:w-64">
               <Search className="size-4 text-subtle" />
-              <input name="q" defaultValue={q} placeholder="Search name, email or employee ID" aria-label="Search employees" className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-subtle" />
+              <input
+                name="q"
+                defaultValue={q}
+                placeholder="Search name, email or employee ID"
+                aria-label="Search employees"
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-subtle"
+              />
             </form>
           </div>
           {filtered.length === 0 ? (
@@ -108,7 +114,9 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
                               <span className="block text-[13px] font-medium text-ink">
                                 {e.firstName} {e.lastName}
                               </span>
-                              <span className="text-[11px] text-subtle">{e.code} · {e.jobTitle}</span>
+                              <span className="text-[11px] text-subtle">
+                                {e.code} · {e.jobTitle}
+                              </span>
                             </span>
                           </Link>
                         </td>

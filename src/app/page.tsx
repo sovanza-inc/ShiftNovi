@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ShellFallback } from "@/components/shell-fallback";
-import { getContext, homeFor } from "@/lib/session";
+import { ShellFallback } from "@/components/shell/shell-fallback";
+import { getContext, homeFor } from "@/lib/auth/session";
 
 export default function Home() {
   return (

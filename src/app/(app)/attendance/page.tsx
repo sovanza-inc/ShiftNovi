@@ -1,9 +1,9 @@
-import { PunchTable } from "@/components/punch-table";
+import { PunchTable } from "@/components/attendance/punch-table";
 import { Card, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { startOfToday } from "@/lib/format";
-import { todaysPunches } from "@/lib/queries";
-import { requireRole } from "@/lib/session";
+import { todaysPunches } from "@/lib/attendance/queries";
+import { requireRole } from "@/lib/auth/session";
+import { startOfToday } from "@/lib/dates";
 
 export const metadata = { title: "Attendance" };
 

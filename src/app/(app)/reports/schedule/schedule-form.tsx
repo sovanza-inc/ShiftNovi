@@ -3,11 +3,10 @@
 import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { buttonClass, Card } from "@/components/ui";
+import { buttonClass, Card, fieldClass, FormMessage } from "@/components/ui";
 import { saveSchedule, type ScheduleState } from "../actions";
 import { frequencyLabel } from "../shared";
 
-const field = "h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15";
 const titles: Record<string, string> = { timesheet: "Timesheet", attendance: "Attendance", leave: "Leave", labour: "Labour cost" };
 
 export type ScheduleInitial = { id?: string; name: string; type: string; site: string; verify: string; frequency: string; sendAt: string; recipients: string };
@@ -27,12 +26,12 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
         <div className="grid gap-4">
           <label className="grid gap-1.5 text-xs text-ink">
             Report name
-            <input name="name" value={v.name} onChange={set("name")} required className={field} />
+            <input name="name" value={v.name} onChange={set("name")} required className={fieldClass} />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-xs text-ink">
               Report
-              <select name="type" value={v.type} onChange={set("type")} className={field}>
+              <select name="type" value={v.type} onChange={set("type")} className={fieldClass}>
                 {Object.entries(titles).map(([k, t]) => (
                   <option key={k} value={k}>
                     {t}
@@ -42,7 +41,7 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
             </label>
             <label className="grid gap-1.5 text-xs text-ink">
               Site
-              <select name="site" value={v.site} onChange={set("site")} className={field}>
+              <select name="site" value={v.site} onChange={set("site")} className={fieldClass}>
                 <option value="">All sites</option>
                 {sites.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -55,7 +54,7 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
           {v.type === "attendance" && (
             <label className="grid gap-1.5 text-xs text-ink">
               Verification
-              <select name="verify" value={v.verify} onChange={set("verify")} className={field}>
+              <select name="verify" value={v.verify} onChange={set("verify")} className={fieldClass}>
                 <option value="">All methods</option>
                 <option value="biometric">Face or fingerprint</option>
                 <option value="weak">Card or password (weak)</option>
@@ -67,7 +66,7 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-xs text-ink">
               Frequency
-              <select name="frequency" value={v.frequency} onChange={set("frequency")} className={field}>
+              <select name="frequency" value={v.frequency} onChange={set("frequency")} className={fieldClass}>
                 <option value="none">Save only (no email)</option>
                 <option value="weekly:1">Weekly · every Monday</option>
                 <option value="weekly:5">Weekly · every Friday</option>
@@ -76,13 +75,20 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
             </label>
             <label className="grid gap-1.5 text-xs text-ink">
               Time (Australia/Sydney)
-              <input type="time" name="sendAt" value={v.sendAt} onChange={set("sendAt")} disabled={v.frequency === "none"} className={field} />
+              <input type="time" name="sendAt" value={v.sendAt} onChange={set("sendAt")} disabled={v.frequency === "none"} className={fieldClass} />
               {v.frequency === "none" && <input type="hidden" name="sendAt" value={v.sendAt} />}
             </label>
           </div>
           <label className="grid gap-1.5 text-xs text-ink">
             Recipients
-            <input name="recipients" value={v.recipients} onChange={set("recipients")} placeholder="ops@example.com.au, finance@example.com.au" disabled={v.frequency === "none"} className={field} />
+            <input
+              name="recipients"
+              value={v.recipients}
+              onChange={set("recipients")}
+              placeholder="ops@example.com.au, finance@example.com.au"
+              disabled={v.frequency === "none"}
+              className={fieldClass}
+            />
             {v.frequency === "none" && <input type="hidden" name="recipients" value="" />}
             <span className="text-[11px] text-subtle">Separate addresses with commas. Up to 10.</span>
           </label>
@@ -90,11 +96,7 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
             <p className="font-semibold text-ink">Recipients get what you can see</p>
             <p className="mt-1 text-subtle">Each delivery includes only the sites and records the report owner is allowed to view.</p>
           </div>
-          {state.error && (
-            <p role="alert" className="rounded-md bg-danger-soft px-3 py-2.5 text-xs text-danger">
-              {state.error}
-            </p>
-          )}
+          {state.error && <FormMessage tone="error">{state.error}</FormMessage>}
           <div className="flex flex-wrap items-center gap-3">
             <button type="submit" disabled={pending} className={buttonClass.primary}>
               {pending ? "Saving…" : v.frequency === "none" ? "Save report" : "Save schedule"}
@@ -113,7 +115,9 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
         <div className="mt-3 grid gap-3 text-xs leading-5 text-ink/80">
           <p className="font-semibold text-ink">ShiftNovi · {v.name || "Untitled report"}</p>
           <p>Hi team,</p>
-          <p>Your {frequencyLabel(v.frequency, v.sendAt).toLowerCase().split(" · ")[0]} {titles[v.type].toLowerCase()} report is attached.</p>
+          <p>
+            Your {frequencyLabel(v.frequency, v.sendAt).toLowerCase().split(" · ")[0]} {titles[v.type].toLowerCase()} report is attached.
+          </p>
           <p>
             Sites: {site}
             <br />
@@ -123,7 +127,9 @@ export function ScheduleForm({ initial, sites, del }: { initial: ScheduleInitial
           </p>
           <p>— ShiftNovi</p>
         </div>
-        <p className="mt-4 rounded-md bg-warning-soft px-3 py-2 text-[11px] text-warning">Email delivery starts once an email service is connected. Until then the schedule is saved and you can run the report any time.</p>
+        <p className="mt-4 rounded-md bg-warning-soft px-3 py-2 text-[11px] text-warning">
+          Email delivery starts once an email service is connected. Until then the schedule is saved and you can run the report any time.
+        </p>
       </Card>
     </form>
   );

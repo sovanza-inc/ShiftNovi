@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { signOut } from "@/auth";
-import { HOME_COOKIE } from "@/lib/home-cookie";
-import { Logo } from "@/components/logo";
+import { HOME_COOKIE } from "@/lib/auth/home-cookie";
+import { Logo } from "@/components/shell/logo";
 import { buttonClass, Card } from "@/components/ui";
 
 export default function NoAccess() {

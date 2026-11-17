@@ -3,9 +3,9 @@
 import { LocateFixed, MapPin, MapPinOff, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { SiteMap } from "@/components/site-map";
+import { SiteMap } from "@/components/maps/site-map";
 import { Avatar, Badge, buttonClass, Card, cn } from "@/components/ui";
-import type { ClockAction, ClockState } from "@/lib/clock";
+import type { ClockAction, ClockState } from "@/lib/attendance/clock";
 import { clockPunch } from "./actions";
 
 type Reading = { lat: number; lng: number; accuracy: number; distance: number; inside: boolean };
@@ -96,7 +96,9 @@ export function ClockPanel(p: ClockPanelProps) {
         const r = await locate();
         const res = await clockPunch({ type, siteId: p.site.id, lat: r.lat, lng: r.lng, accuracy: r.accuracy });
         if (!res.ok) return setError(res.error);
-        setNotice(`${actionLabel[type]} recorded at ${new Date().toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" })}, ${res.distance} m from ${p.site.name}.`);
+        setNotice(
+          `${actionLabel[type]} recorded at ${new Date().toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" })}, ${res.distance} m from ${p.site.name}.`,
+        );
         router.refresh();
       } catch (e) {
         setError((e as Error).message);
@@ -112,60 +114,60 @@ export function ClockPanel(p: ClockPanelProps) {
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="grid gap-4">
-      <Card className="p-5">
-        <div className="flex items-center gap-3">
-          <Avatar name={p.employee.name} src={p.employee.photoUrl} size={36} />
-          <div>
-            <p className="text-[13px] font-semibold text-ink">{p.employee.name}</p>
-            <p className="text-[11px] text-subtle">{[p.employee.code, p.employee.team, p.employee.jobTitle].filter(Boolean).join(" · ")}</p>
+        <Card className="p-5">
+          <div className="flex items-center gap-3">
+            <Avatar name={p.employee.name} src={p.employee.photoUrl} size={36} />
+            <div>
+              <p className="text-[13px] font-semibold text-ink">{p.employee.name}</p>
+              <p className="text-[11px] text-subtle">{[p.employee.code, p.employee.team, p.employee.jobTitle].filter(Boolean).join(" · ")}</p>
+            </div>
+            <span className="flex-1" />
+            <Badge tone={tone}>{badge}</Badge>
           </div>
-          <span className="flex-1" />
-          <Badge tone={tone}>{badge}</Badge>
-        </div>
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
-          <p className="text-[34px] leading-10 font-semibold tracking-tight text-navy">{p.shift ? `${p.shift.start}–${p.shift.end}` : "No shift today"}</p>
-          <p className="text-right text-xs text-subtle">
-            {p.shift ? "Today’s rostered shift" : "You can still clock in if your manager asked you to work"}
-            <span className="block text-[11px] text-faint">Australia/Sydney</span>
-          </p>
-        </div>
-        <div className="mt-4 h-1.5 rounded-full bg-canvas">
-          <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${progress * 100}%` }} />
-        </div>
-        <div className="mt-5 flex flex-wrap items-end gap-x-10 gap-y-4">
-          <div>
-            <p className="text-xs text-subtle">Worked</p>
-            <p className="text-[15px] font-semibold text-ink">{fmtDur(worked)}</p>
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
+            <p className="text-[34px] leading-10 font-semibold tracking-tight text-navy">{p.shift ? `${p.shift.start}–${p.shift.end}` : "No shift today"}</p>
+            <p className="text-right text-xs text-subtle">
+              {p.shift ? "Today’s rostered shift" : "You can still clock in if your manager asked you to work"}
+              <span className="block text-[11px] text-faint">Australia/Sydney</span>
+            </p>
           </div>
-          <div>
-            <p className="text-xs text-subtle">{p.breakMin ? "Break taken" : "Unpaid break"}</p>
-            <p className="text-[15px] font-semibold text-ink">{p.breakMin ? `${Math.round(p.breakMin)} min` : p.shift ? `${p.shift.breakMinutes} min` : "—"}</p>
+          <div className="mt-4 h-1.5 rounded-full bg-canvas">
+            <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${progress * 100}%` }} />
           </div>
-          <div>
-            <p className="text-xs text-subtle">Shift ends</p>
-            <p className="text-[15px] font-semibold text-ink">{p.shift?.end ?? "—"}</p>
+          <div className="mt-5 flex flex-wrap items-end gap-x-10 gap-y-4">
+            <div>
+              <p className="text-xs text-subtle">Worked</p>
+              <p className="text-[15px] font-semibold text-ink">{fmtDur(worked)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-subtle">{p.breakMin ? "Break taken" : "Unpaid break"}</p>
+              <p className="text-[15px] font-semibold text-ink">{p.breakMin ? `${Math.round(p.breakMin)} min` : p.shift ? `${p.shift.breakMinutes} min` : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-subtle">Shift ends</p>
+              <p className="text-[15px] font-semibold text-ink">{p.shift?.end ?? "—"}</p>
+            </div>
+            <span className="flex-1" />
+            <div className="flex flex-wrap gap-2">
+              {p.actions.map((a, i) => (
+                <button key={a} onClick={() => punch(a)} disabled={pending || locating || !!outside} className={cn(i === 0 ? buttonClass.primary : buttonClass.secondary, "h-10 min-w-28")}>
+                  {pending ? "Checking location…" : actionLabel[a]}
+                </button>
+              ))}
+            </div>
           </div>
-          <span className="flex-1" />
-          <div className="flex flex-wrap gap-2">
-            {p.actions.map((a, i) => (
-              <button key={a} onClick={() => punch(a)} disabled={pending || locating || !!outside} className={cn(i === 0 ? buttonClass.primary : buttonClass.secondary, "h-10 min-w-28")}>
-                {pending ? "Checking location…" : actionLabel[a]}
-              </button>
-            ))}
-          </div>
-        </div>
-        {error && (
-          <p role="alert" className="mt-4 flex gap-2 rounded-md bg-danger-soft px-3 py-2.5 text-xs text-danger">
-            <MapPinOff className="size-4 shrink-0" /> {error}
-          </p>
-        )}
-        {notice && (
-          <p role="status" className="mt-4 rounded-md bg-success-soft px-3 py-2.5 text-xs text-success">
-            {notice}
-          </p>
-        )}
-      </Card>
-      {p.children}
+          {error && (
+            <p role="alert" className="mt-4 flex gap-2 rounded-md bg-danger-soft px-3 py-2.5 text-xs text-danger">
+              <MapPinOff className="size-4 shrink-0" /> {error}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="mt-4 rounded-md bg-success-soft px-3 py-2.5 text-xs text-success">
+              {notice}
+            </p>
+          )}
+        </Card>
+        {p.children}
       </div>
 
       <Card className="p-5">
@@ -180,11 +182,18 @@ export function ClockPanel(p: ClockPanelProps) {
         <p className="mt-4 text-lg font-semibold text-navy">{p.site.name}</p>
         <p className="text-xs text-subtle">{p.site.address}</p>
         <div className="mt-4 flex items-start gap-3 border-b border-line-soft pb-4">
-          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", !reading ? "bg-canvas text-subtle" : reading.inside ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
+          <span
+            className={cn(
+              "flex size-8 shrink-0 items-center justify-center rounded-md",
+              !reading ? "bg-canvas text-subtle" : reading.inside ? "bg-success-soft text-success" : "bg-danger-soft text-danger",
+            )}
+          >
             {reading && !reading.inside ? <MapPinOff className="size-4" /> : <MapPin className="size-4" />}
           </span>
           <span className="text-xs">
-            <span className="block text-[13px] font-medium text-ink">{locating ? "Getting your location…" : !reading ? "Location not checked yet" : reading.inside ? "Within the site boundary" : "Outside the site boundary"}</span>
+            <span className="block text-[13px] font-medium text-ink">
+              {locating ? "Getting your location…" : !reading ? "Location not checked yet" : reading.inside ? "Within the site boundary" : "Outside the site boundary"}
+            </span>
             <span className="text-subtle">
               {reading && !reading.inside && !p.restrictToRadius ? "You can still clock in; your manager will review the location. " : ""}
               {reading

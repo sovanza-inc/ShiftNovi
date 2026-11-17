@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withTenant } from "@/db";
 import { notificationPrefs, notifications } from "@/db/schema";
-import { EVENTS } from "@/lib/notify";
-import { requireRole } from "@/lib/session";
+import { EVENTS } from "@/lib/notifications";
+import { requireRole } from "@/lib/auth/session";
 
 const anyone = ["employee", "manager", "admin"] as const;
 

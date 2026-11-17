@@ -1,11 +1,11 @@
 import { desc } from "drizzle-orm";
-import { CalendarCheck, ChartNoAxesCombined, CircleCheck, Clock3, ScanFace, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ChartNoAxesCombined, Clock3, ScanFace, ShieldCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { Badge, buttonClass, Card, cn, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { reportDeliveries, reportSchedules } from "@/db/schema";
 import { REPORTS, type ReportType } from "@/lib/reports";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { frequencyLabel, reportHref } from "./shared";
 
 export const metadata = { title: "Reports" };
@@ -31,11 +31,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
           </Link>
         }
       />
-      {sp.saved === "1" && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
-          <CircleCheck className="size-4" /> Report saved.
-        </div>
-      )}
+      {sp.saved === "1" && <Notice>Report saved.</Notice>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {(Object.keys(REPORTS) as ReportType[]).map((t) => {
           const Icon = icons[t];
@@ -86,7 +82,13 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
                       <td className="px-3 text-ink">{REPORTS[s.type].title}</td>
                       <td className="px-3 text-ink">{frequencyLabel(s.frequency, s.sendAt)}</td>
                       <td className="px-3 text-ink">CSV</td>
-                      <td className="px-3">{last ? <Badge tone={last.status === "delivered" ? "success" : "danger"}>{last.status === "delivered" ? "Delivered" : "Failed"}</Badge> : <Badge tone="neutral">{s.frequency === "none" ? "—" : "Not sent yet"}</Badge>}</td>
+                      <td className="px-3">
+                        {last ? (
+                          <Badge tone={last.status === "delivered" ? "success" : "danger"}>{last.status === "delivered" ? "Delivered" : "Failed"}</Badge>
+                        ) : (
+                          <Badge tone="neutral">{s.frequency === "none" ? "—" : "Not sent yet"}</Badge>
+                        )}
+                      </td>
                       <td className="px-4">
                         <span className="flex gap-2">
                           <Link href={reportHref(s.type, s.filters)} className={cn(buttonClass.secondary, "h-8 text-xs")}>

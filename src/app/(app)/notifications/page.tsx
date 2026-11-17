@@ -1,5 +1,5 @@
-import { NotificationCentre } from "@/components/notification-centre";
-import { requireRole } from "@/lib/session";
+import { NotificationCentre } from "@/components/notifications/notification-centre";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Notifications" };
 

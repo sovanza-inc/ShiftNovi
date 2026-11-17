@@ -1,10 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { buttonClass } from "@/components/ui";
+import { buttonClass, fieldClass, FormMessage } from "@/components/ui";
 import { type PunchFormState, savePunch } from "../actions";
-
-const field = "h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15";
 
 export type PunchFormProps = {
   employeeId: string;
@@ -24,7 +22,7 @@ export function PunchForm({ employeeId, period, days, initial }: PunchFormProps)
       {editing && <input type="hidden" name="punchId" value={initial.punchId} />}
       <label className="grid gap-1.5 text-xs text-ink">
         Punch
-        <select name="type" defaultValue={initial.type} className={field}>
+        <select name="type" defaultValue={initial.type} className={fieldClass}>
           <option value="in">Clock in</option>
           <option value="break_start">Break start</option>
           <option value="break_end">Break end</option>
@@ -34,7 +32,7 @@ export function PunchForm({ employeeId, period, days, initial }: PunchFormProps)
       <div className="grid grid-cols-2 gap-3">
         <label className="grid gap-1.5 text-xs text-ink">
           Day
-          <select name="day" defaultValue={initial.day} className={field}>
+          <select name="day" defaultValue={initial.day} className={fieldClass}>
             {days.map((d) => (
               <option key={d.value} value={d.value}>
                 {d.label}
@@ -44,7 +42,7 @@ export function PunchForm({ employeeId, period, days, initial }: PunchFormProps)
         </label>
         <label className="grid gap-1.5 text-xs text-ink">
           Time
-          <input type="time" name="time" defaultValue={initial.time} required className={field} />
+          <input type="time" name="time" defaultValue={initial.time} required className={fieldClass} />
         </label>
       </div>
       <label className="grid gap-1.5 text-xs text-ink">
@@ -58,11 +56,7 @@ export function PunchForm({ employeeId, period, days, initial }: PunchFormProps)
           className="rounded-md border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15"
         />
       </label>
-      {state.error && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2.5 text-xs text-danger">
-          {state.error}
-        </p>
-      )}
+      {state.error && <FormMessage tone="error">{state.error}</FormMessage>}
       <button type="submit" name="intent" value={editing ? "edit" : "add"} disabled={pending} className={`${buttonClass.primary} h-10`}>
         {pending ? "Saving…" : editing ? "Save correction" : "Add punch"}
       </button>

@@ -1,12 +1,13 @@
-import { CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Plus, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
-import { Avatar, Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { Avatar, Badge, buttonClass, Card, cn, DefinitionList, Drawer, EmptyState, Modal, Notice, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { DEFAULT_TZ, fmtTime } from "@/lib/format";
-import { addDays, mondayOf, rosterWeek, shiftHours, ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { fmtHm, fmtTime } from "@/lib/format";
+import { rosterWeek, shiftHours } from "@/lib/roster";
+import { requireRole } from "@/lib/auth/session";
 import { approveClaim, copyLastWeek, deleteShift, publishWeek } from "./actions";
 import { ShiftForm } from "./shift-form";
+import { addDays, mondayOf, ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Roster" };
 
@@ -18,7 +19,6 @@ const rangeLabel = (a: string, b: string) => {
   const f = (y: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-AU", { ...o, timeZone: "UTC" }).format(new Date(`${y}T12:00:00Z`));
   return `${f(a, { day: "numeric" })}–${f(b, { day: "numeric", month: "long", year: "numeric" })}`;
 };
-const hhmm = (d: Date) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DEFAULT_TZ }).format(d);
 
 /** Figma R1: weekly roster with budget, open shifts, drafts and coverage; R2 drawer; R3 publish dialog. */
 export default async function RosterPage({ searchParams }: PageProps<"/roster">) {
@@ -57,15 +57,16 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
         }
       />
 
-      {sp.published === "1" && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
-          <CircleCheck className="size-4" /> Roster published. Staff on these shifts can see them now.
-        </div>
-      )}
+      {sp.published === "1" && <Notice>Roster published. Staff on these shifts can see them now.</Notice>}
 
       <Card className="mb-5 grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ["Rostered hours", `${Math.round(r.rostered)} h`, r.weeklyBudget ? `of ${Math.round(r.weeklyBudget)} h budget` : "No budget set", r.weeklyBudget && r.rostered > r.weeklyBudget ? "text-warning" : "text-navy"],
+          [
+            "Rostered hours",
+            `${Math.round(r.rostered)} h`,
+            r.weeklyBudget ? `of ${Math.round(r.weeklyBudget)} h budget` : "No budget set",
+            r.weeklyBudget && r.rostered > r.weeklyBudget ? "text-warning" : "text-navy",
+          ],
           ["People rostered", r.peopleRostered, `of ${r.staff.length} active`, "text-navy"],
           ["Open shifts", r.open.length, "need an employee", r.open.length ? "text-warning" : "text-navy"],
           ["Draft changes", r.drafts, r.drafts ? "ready to publish" : "all published", "text-navy"],
@@ -187,7 +188,12 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                             </Link>
                           ))}
                           {cell.length === 0 && !away.some((l) => l.status === "approved" && !l.partDay) && (
-                            <Link href={q({ shift: "new", day: d, employee: e.id })} scroll={false} className="flex h-12 items-center justify-center rounded-md text-faint hover:bg-pale hover:text-primary" aria-label={`Add shift for ${e.firstName} on ${d}`}>
+                            <Link
+                              href={q({ shift: "new", day: d, employee: e.id })}
+                              scroll={false}
+                              className="flex h-12 items-center justify-center rounded-md text-faint hover:bg-pale hover:text-primary"
+                              aria-label={`Add shift for ${e.firstName} on ${d}`}
+                            >
                               <Plus className="size-3.5 opacity-0 transition [tr:hover_&]:opacity-100" />
                             </Link>
                           )}
@@ -235,130 +241,128 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
         )}
       </Card>
       <p className="mt-3 flex flex-wrap gap-5 text-[11px] text-subtle">
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-line bg-white" /> Published shift</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-primary bg-pale" /> Draft change</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-warning/40 bg-warning-soft" /> Open shift</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,#fffaeb_0_2px,#fdf1d3_2px_4px)]" /> Approved leave</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-dashed border-warning/60" /> Pending leave</span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm border border-line bg-white" /> Published shift
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm border border-primary bg-pale" /> Draft change
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm border border-warning/40 bg-warning-soft" /> Open shift
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,#fffaeb_0_2px,#fdf1d3_2px_4px)]" /> Approved leave
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm border border-dashed border-warning/60" /> Pending leave
+        </span>
         <span className="flex-1" />
         All times Australia/Sydney
       </p>
 
       {editing && (editing === "new" || editShift) && (
-        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={editShift ? "Edit shift" : "Add shift"}>
-          <Link href={q()} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
-          <aside className="relative flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-2xl">
-            <div className="mb-5 flex items-center">
-              <h2 className="text-lg font-semibold">{editShift ? "Edit shift" : "Add shift"}</h2>
-              <span className="flex-1" />
-              <Link href={q()} scroll={false} aria-label="Close" className="rounded-md p-1.5 text-subtle hover:bg-canvas">
-                <X className="size-5" />
-              </Link>
+        <Drawer title={editShift ? "Edit shift" : "Add shift"} close={q()}>
+          {editShift && (
+            <p className="mb-4 text-xs text-subtle">
+              {editShift.status === "draft" ? <Badge tone="info">Draft</Badge> : <Badge tone="success">Published</Badge>}
+              {editShift.teamId ? <span className="ml-2">{teamName.get(editShift.teamId)}</span> : null}
+            </p>
+          )}
+          {editShift && !editShift.employeeId && r.claims.some((c) => c.shiftId === editShift.id) && (
+            <div className="mb-5 rounded-lg border border-primary/30 bg-pale/50 p-4">
+              <p className="text-[13px] font-semibold text-ink">Claims from staff</p>
+              <p className="mb-3 text-[11px] text-subtle">Approving assigns the shift and declines the other claims.</p>
+              <ul className="grid gap-2">
+                {r.claims
+                  .filter((c) => c.shiftId === editShift.id)
+                  .map((c) => (
+                    <li key={c.id} className="flex items-center gap-2.5">
+                      <Avatar name={`${c.firstName} ${c.lastName}`} src={c.photoUrl} size={26} />
+                      <span className="flex-1 text-xs text-ink">
+                        {c.firstName} {c.lastName}
+                      </span>
+                      <form action={approveClaim.bind(null, c.id, week, filter)}>
+                        <button className={cn(buttonClass.primary, "h-8 text-xs")}>Approve</button>
+                      </form>
+                    </li>
+                  ))}
+              </ul>
             </div>
-            {editShift && (
-              <p className="mb-4 text-xs text-subtle">
-                {editShift.status === "draft" ? <Badge tone="info">Draft</Badge> : <Badge tone="success">Published</Badge>}
-                {editShift.teamId ? <span className="ml-2">{teamName.get(editShift.teamId)}</span> : null}
-              </p>
-            )}
-            {editShift && !editShift.employeeId && r.claims.some((c) => c.shiftId === editShift.id) && (
-              <div className="mb-5 rounded-lg border border-primary/30 bg-pale/50 p-4">
-                <p className="text-[13px] font-semibold text-ink">Claims from staff</p>
-                <p className="mb-3 text-[11px] text-subtle">Approving assigns the shift and declines the other claims.</p>
-                <ul className="grid gap-2">
-                  {r.claims
-                    .filter((c) => c.shiftId === editShift.id)
-                    .map((c) => (
-                      <li key={c.id} className="flex items-center gap-2.5">
-                        <Avatar name={`${c.firstName} ${c.lastName}`} src={c.photoUrl} size={26} />
-                        <span className="flex-1 text-xs text-ink">
-                          {c.firstName} {c.lastName}
-                        </span>
-                        <form action={approveClaim.bind(null, c.id, week, filter)}>
-                          <button className={cn(buttonClass.primary, "h-8 text-xs")}>Approve</button>
-                        </form>
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            )}
-            <ShiftForm
-              week={week}
-              filter={filter}
-              days={r.days.map((d) => {
-                const h = dayHead(d);
-                return { value: d, label: `${h.wd[0]}${h.wd.slice(1).toLowerCase()} ${h.n}` };
-              })}
-              sites={r.sites.map((s) => ({ id: s.id, name: s.name }))}
-              staff={r.staff.map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, siteId: e.siteId }))}
-              initial={
-                editShift
-                  ? {
-                      id: editShift.id,
-                      day: ymdIn(editShift.startsAt),
-                      siteId: editShift.siteId,
-                      employeeId: editShift.employeeId ?? "",
-                      start: hhmm(editShift.startsAt),
-                      end: hhmm(editShift.endsAt),
-                      breakMinutes: editShift.breakMinutes,
-                      role: editShift.role ?? "",
-                    }
-                  : {
-                      day: newDay,
-                      siteId: filter || empDefault?.siteId || r.sites[0]?.id || "",
-                      employeeId: newEmp,
-                      start: "08:00",
-                      end: "16:30",
-                      breakMinutes: 30,
-                      role: empDefault?.jobTitle ?? "",
-                    }
-              }
-            />
-            {editShift && (
-              <form action={deleteShift.bind(null, editShift.id, week, filter)} className="mt-3">
-                <button className="h-10 w-full rounded-md text-[13px] font-medium text-danger hover:bg-danger-soft">Delete shift</button>
-              </form>
-            )}
-          </aside>
-        </div>
+          )}
+          <ShiftForm
+            week={week}
+            filter={filter}
+            days={r.days.map((d) => {
+              const h = dayHead(d);
+              return { value: d, label: `${h.wd[0]}${h.wd.slice(1).toLowerCase()} ${h.n}` };
+            })}
+            sites={r.sites.map((s) => ({ id: s.id, name: s.name }))}
+            staff={r.staff.map((e) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`, siteId: e.siteId }))}
+            initial={
+              editShift
+                ? {
+                    id: editShift.id,
+                    day: ymdIn(editShift.startsAt),
+                    siteId: editShift.siteId,
+                    employeeId: editShift.employeeId ?? "",
+                    start: fmtHm(editShift.startsAt),
+                    end: fmtHm(editShift.endsAt),
+                    breakMinutes: editShift.breakMinutes,
+                    role: editShift.role ?? "",
+                  }
+                : {
+                    day: newDay,
+                    siteId: filter || empDefault?.siteId || r.sites[0]?.id || "",
+                    employeeId: newEmp,
+                    start: "08:00",
+                    end: "16:30",
+                    breakMinutes: 30,
+                    role: empDefault?.jobTitle ?? "",
+                  }
+            }
+          />
+          {editShift && (
+            <form action={deleteShift.bind(null, editShift.id, week, filter)} className="mt-3">
+              <button className={cn(buttonClass.ghostDanger, "h-10 w-full")}>Delete shift</button>
+            </form>
+          )}
+        </Drawer>
       )}
 
       {sp.publish === "1" && r.drafts > 0 && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Publish roster changes">
-          <Link href={q()} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
-          <form action={publishWeek.bind(null, week, filter)} className="relative w-full max-w-md rounded-card bg-white p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold">Publish roster changes?</h2>
-            <p className="mt-1 text-xs text-subtle">Your team will see the updated roster after you publish.</p>
-            <dl className="mt-4 rounded-lg border border-line text-xs">
-              {[
-                ["Draft changes", r.drafts],
-                ["Employees in this roster", r.peopleRostered],
-                ["Open shifts", r.open.length ? `${r.open.length} remain unassigned` : "None"],
-              ].map(([k, v]) => (
-                <div key={k as string} className="flex justify-between border-b border-line-soft px-4 py-2.5 last:border-0">
-                  <dt className="text-subtle">{k}</dt>
-                  <dd className="font-medium text-ink">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-4 text-[13px] font-semibold">Notify staff</p>
-            <div className="mt-2 flex gap-6 text-xs text-ink">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="push" defaultChecked className="size-4 accent-[#092d72]" /> Push notification
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="email" defaultChecked className="size-4 accent-[#092d72]" /> Email
-              </label>
-            </div>
-            <p className="mt-2 text-[11px] text-subtle">{r.peopleRostered} employees will be notified.</p>
-            <div className="mt-5 flex justify-end gap-2">
+        <Modal
+          title="Publish roster changes?"
+          subtitle="Your team will see the updated roster after you publish."
+          close={q()}
+          action={publishWeek.bind(null, week, filter)}
+          footer={
+            <>
               <Link href={q()} scroll={false} className={buttonClass.secondary}>
                 Cancel
               </Link>
               <button className={buttonClass.primary}>Publish changes</button>
-            </div>
-          </form>
-        </div>
+            </>
+          }
+        >
+          <DefinitionList
+            className="mt-4 rounded-lg border border-line px-4"
+            items={[
+              ["Draft changes", r.drafts],
+              ["Employees in this roster", r.peopleRostered],
+              ["Open shifts", r.open.length ? `${r.open.length} remain unassigned` : "None"],
+            ]}
+          />
+          <p className="mt-4 text-[13px] font-semibold">Notify staff</p>
+          <div className="mt-2 flex gap-6 text-xs text-ink">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="push" defaultChecked className="size-4 accent-[#092d72]" /> Push notification
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="email" defaultChecked className="size-4 accent-[#092d72]" /> Email
+            </label>
+          </div>
+          <p className="mt-2 text-[11px] text-subtle">{r.peopleRostered} employees will be notified.</p>
+        </Modal>
       )}
     </>
   );

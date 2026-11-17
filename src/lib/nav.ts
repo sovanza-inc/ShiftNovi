@@ -1,4 +1,4 @@
-import type { Role } from "./session";
+import type { Role } from "@/lib/auth/session";
 
 export type NavItem = { href: string; label: string; icon: string; count?: "exceptions" | "leave" };
 export type NavGroup = { label: string; items: NavItem[] };

@@ -1,13 +1,12 @@
 import { eq } from "drizzle-orm";
 import { CircleHelp } from "lucide-react";
-import { ActionForm } from "@/components/action-form";
-import { buttonClass, Card, PageHeader } from "@/components/ui";
+import { ActionForm, buttonClass, Card, fieldClass, InfoCard, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { tenants } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { DEFAULT_TIMESHEET_RULES, timesheetRules } from "@/lib/settings";
 import { resetRules, saveRules } from "../actions";
-import { field, SettingsTabs } from "../tabs";
+import { SettingsTabs } from "../tabs";
 
 export const metadata = { title: "Timesheet rules" };
 
@@ -22,7 +21,7 @@ export default async function RulesPage() {
   const select = (name: keyof typeof r, label: string, options: [number, string][], help: string) => (
     <label className="grid gap-1.5 text-xs text-ink">
       {label}
-      <select name={name} defaultValue={r[name]} disabled={!admin} className={field}>
+      <select name={name} defaultValue={r[name]} disabled={!admin} className={fieldClass}>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -35,11 +34,64 @@ export default async function RulesPage() {
   );
   const fields = (
     <>
-      {select("roundingMin", "Round punches to", [[0, "Exact time"], [1, "Nearest minute"], [5, "Nearest 5 minutes"], [6, "Nearest 6 minutes"], [10, "Nearest 10 minutes"], [15, "Nearest 15 minutes"]], "Only for the calculation. The original punch time is kept as evidence.")}
-      {select("earlyStartMin", "Early clock-ins count from the rostered start", [[0, "Off: count from the punch"], [15, "Up to 15 minutes early"], [30, "Up to 30 minutes early"], [60, "Up to 60 minutes early"]], "Stops early arrivals adding unapproved time.")}
-      {select("autoBreakAfterH", "Deduct the rostered break when none was punched", [[0, "Always"], [4, "After 4 hours"], [5, "After 5 hours"], [6, "After 6 hours"]], "Punched breaks are always used when there are any.")}
-      {select("dailyOrdinaryH", "Ordinary hours on an unrostered day", [[7.6, "7.6 hours"], [8, "8 hours"], [7.5, "7.5 hours"], [10, "10 hours"]], "On rostered days, ordinary hours are capped at the rostered hours.")}
-      {select("minOvertimeMin", "Ignore daily overtime under", [[0, "Off: count every minute"], [6, "6 minutes"], [10, "10 minutes"], [15, "15 minutes"], [30, "30 minutes"]], "Small overruns are treated as rounding.")}
+      {select(
+        "roundingMin",
+        "Round punches to",
+        [
+          [0, "Exact time"],
+          [1, "Nearest minute"],
+          [5, "Nearest 5 minutes"],
+          [6, "Nearest 6 minutes"],
+          [10, "Nearest 10 minutes"],
+          [15, "Nearest 15 minutes"],
+        ],
+        "Only for the calculation. The original punch time is kept as evidence.",
+      )}
+      {select(
+        "earlyStartMin",
+        "Early clock-ins count from the rostered start",
+        [
+          [0, "Off: count from the punch"],
+          [15, "Up to 15 minutes early"],
+          [30, "Up to 30 minutes early"],
+          [60, "Up to 60 minutes early"],
+        ],
+        "Stops early arrivals adding unapproved time.",
+      )}
+      {select(
+        "autoBreakAfterH",
+        "Deduct the rostered break when none was punched",
+        [
+          [0, "Always"],
+          [4, "After 4 hours"],
+          [5, "After 5 hours"],
+          [6, "After 6 hours"],
+        ],
+        "Punched breaks are always used when there are any.",
+      )}
+      {select(
+        "dailyOrdinaryH",
+        "Ordinary hours on an unrostered day",
+        [
+          [7.6, "7.6 hours"],
+          [8, "8 hours"],
+          [7.5, "7.5 hours"],
+          [10, "10 hours"],
+        ],
+        "On rostered days, ordinary hours are capped at the rostered hours.",
+      )}
+      {select(
+        "minOvertimeMin",
+        "Ignore daily overtime under",
+        [
+          [0, "Off: count every minute"],
+          [6, "6 minutes"],
+          [10, "10 minutes"],
+          [15, "15 minutes"],
+          [30, "30 minutes"],
+        ],
+        "Small overruns are treated as rounding.",
+      )}
     </>
   );
 
@@ -78,12 +130,9 @@ export default async function RulesPage() {
           </ul>
         </Card>
       </div>
-      <Card className="mt-5 p-5">
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <CircleHelp className="size-4" /> Simple classification rules
-        </p>
-        <p className="mt-1.5 text-xs text-subtle">These settings classify ordinary hours and overtime. Modern Award penalty rates (weekends, public holidays, night shifts) are not calculated here.</p>
-      </Card>
+      <InfoCard icon={<CircleHelp className="size-4" />} title="Simple classification rules" className="mt-5">
+        These settings classify ordinary hours and overtime. Modern Award penalty rates (weekends, public holidays, night shifts) are not calculated here.
+      </InfoCard>
     </>
   );
 }

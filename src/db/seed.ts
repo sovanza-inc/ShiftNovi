@@ -7,8 +7,8 @@ import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { startOfToday, zonedToUtc } from "../lib/format";
 import * as s from "./schema";
+import { startOfToday, zonedToUtc } from "../lib/dates";
 
 const DEV_PASSWORD = "ShiftNovi!2026";
 const TZ = "Australia/Sydney";
@@ -133,16 +133,46 @@ async function main() {
     const [frontGate, parraT, lobby] = await tx
       .insert(s.devices)
       .values([
-        { tenantId: tenant.id, siteId: hq.id, serialNumber: "CKPG203560142", name: "Head Office · Front gate", model: "SpeedFace-V4L Pro", status: "online", firmware: "ZAM180-NF-Ver1.0.6", lastSeenAt: now, info: { users: "4", faces: "4", fingerprints: "6", records: "1520" } },
-        { tenantId: tenant.id, siteId: parramatta.id, serialNumber: "CKPG203560177", name: "Parramatta · Entry", model: "SpeedFace-V4L Pro", status: "online", firmware: "ZAM180-NF-Ver1.0.6", lastSeenAt: now, info: { users: "3", faces: "3", fingerprints: "5", records: "980" } },
-        { tenantId: tenant.id, siteId: adelaide.id, serialNumber: "AJYS221460033", name: "Adelaide · Lobby", model: "FaceDepot 4A", status: "offline", firmware: "ZLM60-Ver4.2.1", lastSeenAt: new Date(now.getTime() - 3 * 3600_000), info: { users: "3", faces: "3", records: "720" } },
+        {
+          tenantId: tenant.id,
+          siteId: hq.id,
+          serialNumber: "CKPG203560142",
+          name: "Head Office · Front gate",
+          model: "SpeedFace-V4L Pro",
+          status: "online",
+          firmware: "ZAM180-NF-Ver1.0.6",
+          lastSeenAt: now,
+          info: { users: "4", faces: "4", fingerprints: "6", records: "1520" },
+        },
+        {
+          tenantId: tenant.id,
+          siteId: parramatta.id,
+          serialNumber: "CKPG203560177",
+          name: "Parramatta · Entry",
+          model: "SpeedFace-V4L Pro",
+          status: "online",
+          firmware: "ZAM180-NF-Ver1.0.6",
+          lastSeenAt: now,
+          info: { users: "3", faces: "3", fingerprints: "5", records: "980" },
+        },
+        {
+          tenantId: tenant.id,
+          siteId: adelaide.id,
+          serialNumber: "AJYS221460033",
+          name: "Adelaide · Lobby",
+          model: "FaceDepot 4A",
+          status: "offline",
+          firmware: "ZLM60-Ver4.2.1",
+          lastSeenAt: new Date(now.getTime() - 3 * 3600_000),
+          info: { users: "3", faces: "3", records: "720" },
+        },
       ])
       .returning();
     const deviceOf = { hq: frontGate, parramatta: parraT, adelaide: lobby };
 
-    await tx.insert(s.deviceUsers).values(
-      emps.map((e, i) => ({ tenantId: tenant.id, deviceId: deviceOf[PEOPLE[i].site].id, pin: String(101 + i), name: `${e.firstName} ${e.lastName}`, employeeId: e.id })),
-    );
+    await tx
+      .insert(s.deviceUsers)
+      .values(emps.map((e, i) => ({ tenantId: tenant.id, deviceId: deviceOf[PEOPLE[i].site].id, pin: String(101 + i), name: `${e.firstName} ${e.lastName}`, employeeId: e.id })));
 
     // Published roster and punches from the start of the previous pay period up to now.
     const shiftRows: (typeof s.shifts.$inferInsert)[] = [];
@@ -207,7 +237,7 @@ async function main() {
     for (let i = 0; i < punchRows.length; i += 200) await tx.insert(s.punches).values(punchRows.slice(i, i + 200));
 
     // A couple of draft changes and one open shift for the roster screen.
-    const nextMonday = addDays(today, ((8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7) || 7);
+    const nextMonday = addDays(today, (8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7 || 7);
     await tx.insert(s.shifts).values({
       tenantId: tenant.id,
       siteId: parramatta.id,
@@ -230,7 +260,15 @@ async function main() {
     await tx.insert(s.consentRecords).values(
       emps
         .filter((_, i) => PEOPLE[i].first !== "Sarah")
-        .map((e) => ({ tenantId: tenant.id, employeeId: e.id, kind: "biometric" as const, noticeVersion: "2", decision: "accepted" as const, channel: "terminal", createdAt: new Date(`${PERIOD_ANCHOR}T09:00:00+11:00`) })),
+        .map((e) => ({
+          tenantId: tenant.id,
+          employeeId: e.id,
+          kind: "biometric" as const,
+          noticeVersion: "2",
+          decision: "accepted" as const,
+          channel: "terminal",
+          createdAt: new Date(`${PERIOD_ANCHOR}T09:00:00+11:00`),
+        })),
     );
     await tx
       .update(s.employees)
@@ -274,9 +312,41 @@ async function main() {
       { tenantId: tenant.id, employeeId: emp("Liam").id, leaveTypeId: annual.id, startDate: liamStart, endDate: liamEnd, hours: hoursOf(liamStart, liamEnd), note: "Family wedding" },
       { tenantId: tenant.id, employeeId: emp("Ava").id, leaveTypeId: personal.id, startDate: avaDay, endDate: avaDay, hours: "7.50", note: "Personal commitment" },
       { tenantId: tenant.id, employeeId: emp("Noah").id, leaveTypeId: unpaid.id, startDate: nextMonday, endDate: nextMonday, hours: "7.50", note: "University exam" },
-      { tenantId: tenant.id, employeeId: emp("Sarah").id, leaveTypeId: annual.id, startDate: sarahStart, endDate: addDays(sarahStart, 1), hours: hoursOf(sarahStart, addDays(sarahStart, 1)), note: "Long weekend away", status: "approved" as const, ...decided, decisionComment: "Enjoy!" },
-      { tenantId: tenant.id, employeeId: emp("Mia").id, leaveTypeId: personal.id, startDate: miaLeaveDay, endDate: miaLeaveDay, hours: "7.50", note: "Unwell", status: "approved" as const, ...decided },
-      { tenantId: tenant.id, employeeId: emp("Emma").id, leaveTypeId: annual.id, startDate: liamStart, endDate: liamStart, hours: "7.50", note: "Appointment", status: "declined" as const, ...decided, decisionComment: "Liam is already off that day. Could you take the following Monday?" },
+      {
+        tenantId: tenant.id,
+        employeeId: emp("Sarah").id,
+        leaveTypeId: annual.id,
+        startDate: sarahStart,
+        endDate: addDays(sarahStart, 1),
+        hours: hoursOf(sarahStart, addDays(sarahStart, 1)),
+        note: "Long weekend away",
+        status: "approved" as const,
+        ...decided,
+        decisionComment: "Enjoy!",
+      },
+      {
+        tenantId: tenant.id,
+        employeeId: emp("Mia").id,
+        leaveTypeId: personal.id,
+        startDate: miaLeaveDay,
+        endDate: miaLeaveDay,
+        hours: "7.50",
+        note: "Unwell",
+        status: "approved" as const,
+        ...decided,
+      },
+      {
+        tenantId: tenant.id,
+        employeeId: emp("Emma").id,
+        leaveTypeId: annual.id,
+        startDate: liamStart,
+        endDate: liamStart,
+        hours: "7.50",
+        note: "Appointment",
+        status: "declined" as const,
+        ...decided,
+        decisionComment: "Liam is already off that day. Could you take the following Monday?",
+      },
     ]);
 
     // Notifications that match the seeded requests (what the live actions would have created), and two saved reports.
@@ -288,16 +358,65 @@ async function main() {
     const staffIds = [asad.id, priya.id];
     await tx.insert(s.notifications).values([
       ...staffIds.flatMap((userId) => [
-        { tenantId: tenant.id, userId, kind: "approval" as const, title: "Liam Nguyen requested leave", detail: `Annual leave · ${fmtRange(liamStart, liamEnd)} · Family wedding`, href: "/leave", createdAt: ago(20) },
-        { tenantId: tenant.id, userId, kind: "approval" as const, title: "Ava Wilson requested leave", detail: `Personal/carer's leave · ${fmtRange(avaDay, avaDay)}`, href: "/leave", createdAt: ago(6) },
-        { tenantId: tenant.id, userId, kind: "approval" as const, title: "Noah Williams requested leave", detail: `Unpaid leave · ${fmtRange(nextMonday, nextMonday)} · University exam`, href: "/leave", createdAt: ago(3) },
+        {
+          tenantId: tenant.id,
+          userId,
+          kind: "approval" as const,
+          title: "Liam Nguyen requested leave",
+          detail: `Annual leave · ${fmtRange(liamStart, liamEnd)} · Family wedding`,
+          href: "/leave",
+          createdAt: ago(20),
+        },
+        {
+          tenantId: tenant.id,
+          userId,
+          kind: "approval" as const,
+          title: "Ava Wilson requested leave",
+          detail: `Personal/carer's leave · ${fmtRange(avaDay, avaDay)}`,
+          href: "/leave",
+          createdAt: ago(6),
+        },
+        {
+          tenantId: tenant.id,
+          userId,
+          kind: "approval" as const,
+          title: "Noah Williams requested leave",
+          detail: `Unpaid leave · ${fmtRange(nextMonday, nextMonday)} · University exam`,
+          href: "/leave",
+          createdAt: ago(3),
+        },
       ]),
-      { tenantId: tenant.id, userId: asad.id, kind: "security" as const, title: "Terminal security event · Head Office · Front gate", detail: "Administrator menu opened on the terminal", href: "/devices", createdAt: ago(30) },
-      { tenantId: tenant.id, userId: sarah.id, kind: "approval" as const, title: "Your leave was approved", detail: `${fmtRange(sarahStart, addDays(sarahStart, 1))} · “Enjoy!”`, href: "/me/leave", createdAt: ago(26) },
+      {
+        tenantId: tenant.id,
+        userId: asad.id,
+        kind: "security" as const,
+        title: "Terminal security event · Head Office · Front gate",
+        detail: "Administrator menu opened on the terminal",
+        href: "/devices",
+        createdAt: ago(30),
+      },
+      {
+        tenantId: tenant.id,
+        userId: sarah.id,
+        kind: "approval" as const,
+        title: "Your leave was approved",
+        detail: `${fmtRange(sarahStart, addDays(sarahStart, 1))} · “Enjoy!”`,
+        href: "/me/leave",
+        createdAt: ago(26),
+      },
     ]);
     await tx.insert(s.reportSchedules).values([
       { tenantId: tenant.id, ownerId: priya.id, name: "Weekly hours · all sites", type: "timesheet" as const, frequency: "weekly:1", sendAt: "07:00", recipients: ["ops@acmecleaning.com.au"] },
-      { tenantId: tenant.id, ownerId: priya.id, name: "Weak verification punches", type: "attendance" as const, filters: { verify: "weak" }, frequency: "weekly:5", sendAt: "16:00", recipients: ["priya@acmecleaning.com.au"] },
+      {
+        tenantId: tenant.id,
+        ownerId: priya.id,
+        name: "Weak verification punches",
+        type: "attendance" as const,
+        filters: { verify: "weak" },
+        frequency: "weekly:5",
+        sendAt: "16:00",
+        recipients: ["priya@acmecleaning.com.au"],
+      },
     ]);
 
     console.log(`Seeded ${shiftRows.length} shifts and ${punchRows.length} punches (today in Sydney: ${today}, midnight ${startOfToday(TZ).toISOString()}).`);

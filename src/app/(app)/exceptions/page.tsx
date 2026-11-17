@@ -1,9 +1,9 @@
 import { CircleCheck, Clock3, MapPinOff, ShieldAlert, UserX, WifiOff, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { Badge, buttonClass, Card, cn, EmptyState, PageHeader, PillTabs } from "@/components/ui";
 import { fmtAgo } from "@/lib/format";
-import { requireRole } from "@/lib/session";
-import { type ExceptionItem, getOverview } from "@/lib/workforce";
+import { requireRole } from "@/lib/auth/session";
+import { type ExceptionItem, getOverview } from "@/lib/attendance/workforce";
 
 export const metadata = { title: "Exceptions" };
 
@@ -44,16 +44,14 @@ export default async function ExceptionsPage({ searchParams }: PageProps<"/excep
         })}
       </div>
 
-      <nav className="mt-6 flex flex-wrap gap-2 text-xs">
-        <Link href="/exceptions" className={cn("rounded-md border px-3 py-1.5", !filter ? "border-pale bg-pale font-medium text-navy" : "border-line bg-white text-ink")}>
-          All {o.exceptions.length}
-        </Link>
-        {(Object.keys(kinds) as ExceptionItem["kind"][]).map((k) => (
-          <Link key={k} href={`/exceptions?kind=${k}`} className={cn("rounded-md border px-3 py-1.5", filter === k ? "border-pale bg-pale font-medium text-navy" : "border-line bg-white text-ink")}>
-            {kinds[k].label}
-          </Link>
-        ))}
-      </nav>
+      <PillTabs
+        label="Filter exceptions"
+        className="mt-6"
+        items={[
+          { href: "/exceptions", label: `All ${o.exceptions.length}`, active: !filter },
+          ...(Object.keys(kinds) as ExceptionItem["kind"][]).map((k) => ({ href: `/exceptions?kind=${k}`, label: kinds[k].label, active: filter === k })),
+        ]}
+      />
 
       <Card className="mt-4 overflow-hidden">
         {rows.length === 0 ? (

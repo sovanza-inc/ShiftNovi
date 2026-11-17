@@ -1,10 +1,8 @@
 import { CircleHelp } from "lucide-react";
-import { ActionForm } from "@/components/action-form";
-import { Card, PageHeader } from "@/components/ui";
+import { ActionForm, Card, fieldClass, InfoCard, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { consentOverview } from "@/lib/consents";
-import { requireRole } from "@/lib/session";
-import { field } from "../../settings/tabs";
+import { consentOverview } from "@/lib/people/consents";
+import { requireRole } from "@/lib/auth/session";
 import { publishNotice, saveLocationControls } from "../actions";
 
 export const metadata = { title: "Location settings" };
@@ -17,7 +15,7 @@ export default async function LocationSettingsPage() {
   const onOff = (name: string, label: string, on: boolean, yes: string, no: string, help: string) => (
     <label className="grid gap-1.5 text-xs text-ink">
       {label}
-      <select name={name} defaultValue={on ? "on" : "off"} className={field}>
+      <select name={name} defaultValue={on ? "on" : "off"} className={fieldClass}>
         <option value="on">{yes}</option>
         <option value="off">{no}</option>
       </select>
@@ -34,10 +32,17 @@ export default async function LocationSettingsPage() {
             <h2 className="mb-4 text-[15px] font-semibold">Location controls</h2>
             <ActionForm action={saveLocationControls} submit="Save changes">
               {onOff("enabled", "Clock in from a browser or phone", s.enabled, "Allowed", "Off: site terminals only", "When off, staff use the site terminal.")}
-              {onOff("restrictToRadius", "Restrict clock-in to the site radius", s.restrictToRadius, "On: refuse punches outside", "Off: record and flag for review", "Each site’s radius is set under Sites & teams.")}
+              {onOff(
+                "restrictToRadius",
+                "Restrict clock-in to the site radius",
+                s.restrictToRadius,
+                "On: refuse punches outside",
+                "Off: record and flag for review",
+                "Each site’s radius is set under Sites & teams.",
+              )}
               <label className="grid gap-1.5 text-xs text-ink">
                 Keep punch locations for
-                <select name="retentionDays" defaultValue={s.retentionDays} className={field}>
+                <select name="retentionDays" defaultValue={s.retentionDays} className={fieldClass}>
                   <option value={90}>90 days</option>
                   <option value={365}>1 year</option>
                   <option value={730}>2 years</option>
@@ -53,7 +58,12 @@ export default async function LocationSettingsPage() {
             <ActionForm action={publishNotice} submit="Publish notice update">
               <label className="grid gap-1.5 text-xs text-ink">
                 Notice text
-                <textarea name="noticeText" defaultValue={s.noticeText} rows={6} className="rounded-md border border-line bg-white px-3 py-2 text-sm leading-6 text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15" />
+                <textarea
+                  name="noticeText"
+                  defaultValue={s.noticeText}
+                  rows={6}
+                  className="rounded-md border border-line bg-white px-3 py-2 text-sm leading-6 text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15"
+                />
               </label>
             </ActionForm>
           </Card>
@@ -75,12 +85,9 @@ export default async function LocationSettingsPage() {
               ))}
             </dl>
           </Card>
-          <Card className="p-5">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-              <CircleHelp className="size-4" /> Apps only
-            </p>
-            <p className="mt-1.5 text-xs leading-5 text-subtle">Arrival and departure reminders and automatic clock-in need the iOS and Android apps, which use the phone’s background location with separate permission. They aren’t part of the web app.</p>
-          </Card>
+          <InfoCard icon={<CircleHelp className="size-4" />} title="Apps only">
+            Arrival and departure reminders and automatic clock-in need the iOS and Android apps, which use the phone’s background location with separate permission. They aren’t part of the web app.
+          </InfoCard>
         </div>
       </div>
     </>

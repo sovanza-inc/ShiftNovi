@@ -3,16 +3,14 @@ import { redirect } from "next/navigation";
 import { Card, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { employees } from "@/db/schema";
-import { fmtTime } from "@/lib/format";
+import { fmtDay, fmtTime } from "@/lib/format";
 import { myLeave } from "@/lib/leave";
-import { addDays } from "@/lib/leave-calc";
-import { shiftHours, ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { shiftHours } from "@/lib/roster";
+import { requireRole } from "@/lib/auth/session";
 import { LeaveForm } from "./leave-form";
+import { addDays, ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Request leave" };
-
-const dayShort = (ymd: string) => new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
 
 /** Figma EW8: request leave with balance, hours estimate and roster clash warning. */
 export default async function RequestLeavePage() {
@@ -35,7 +33,7 @@ export default async function RequestLeavePage() {
           types={data.types.map((t) => ({ id: t.id, name: t.name, tracksBalance: t.tracksBalance, balance: data.balances.find((b) => b.typeId === t.id)?.hours ?? null }))}
           shifts={data.upcoming.map((s) => {
             const day = ymdIn(s.startsAt);
-            return { day, hours: Math.round(shiftHours(s) * 100) / 100, label: `${dayShort(day)} ${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}` };
+            return { day, hours: Math.round(shiftHours(s) * 100) / 100, label: `${fmtDay(day)} ${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}` };
           })}
         />
         <p className="mt-4 text-[11px] text-subtle">Attaching a medical certificate or other document is coming soon. Your manager may ask for one separately.</p>

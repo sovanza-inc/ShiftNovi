@@ -1,12 +1,11 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { buttonClass, Card, cn, PageHeader } from "@/components/ui";
+import { buttonClass, Card, cn, PageHeader, PillTabs } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { sites } from "@/db/schema";
 import { leaveBetween } from "@/lib/leave";
-import { addDays } from "@/lib/leave-calc";
-import { mondayOf, ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
+import { addDays, mondayOf, ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Leave calendar" };
 
@@ -60,17 +59,14 @@ export default async function LeaveCalendarPage({ searchParams }: PageProps<"/le
           </>
         }
       />
-      <nav className="mb-4 flex flex-wrap gap-2 text-xs" aria-label="Filter by site">
-        {[{ id: "", name: "All sites" }, ...siteRows].map((s) => (
-          <Link
-            key={s.id}
-            href={`/leave/calendar?${new URLSearchParams({ month, ...(s.id ? { site: s.id } : {}) })}`}
-            className={cn("rounded-md border px-3 py-1.5", filter === s.id ? "border-pale bg-pale font-medium text-navy" : "border-line bg-white text-ink hover:bg-canvas")}
-          >
-            {s.name}
-          </Link>
-        ))}
-      </nav>
+      <PillTabs
+        label="Filter by site"
+        items={[{ id: "", name: "All sites" }, ...siteRows].map((s) => ({
+          href: `/leave/calendar?${new URLSearchParams({ month, ...(s.id ? { site: s.id } : {}) })}`,
+          label: s.name,
+          active: filter === s.id,
+        }))}
+      />
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

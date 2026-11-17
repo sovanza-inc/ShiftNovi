@@ -1,6 +1,6 @@
+import { zonedToUtc } from "@/lib/dates";
 // ZKTeco "PUSH" (ADMS) protocol: pure parsing and formatting, no I/O.
 // Section numbers refer to docs/Attendance PUSH Communication Protocol 20250429.pdf.
-import { zonedToUtc } from "@/lib/format";
 
 export type PunchType = "in" | "out" | "break_start" | "break_end" | "ot_in" | "ot_out" | "unspecified";
 export type VerifyMode = "face" | "fingerprint" | "card" | "password" | "palm" | "other";
@@ -57,9 +57,7 @@ export function parseAttlog(body: string, tz: string): { records: AttlogRecord[]
       continue;
     }
     const offset = f[10]?.trim();
-    const at = offset && /^[+-]?\d+$/.test(offset)
-      ? new Date(Date.parse(localTime.replace(" ", "T") + "Z") - Number(offset) * 1000)
-      : zonedToUtc(localTime, tz);
+    const at = offset && /^[+-]?\d+$/.test(offset) ? new Date(Date.parse(localTime.replace(" ", "T") + "Z") - Number(offset) * 1000) : zonedToUtc(localTime, tz);
     if (!at) {
       rejected.push(line);
       continue;

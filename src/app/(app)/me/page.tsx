@@ -1,17 +1,17 @@
 import { and, asc, eq, gte, isNull, lt } from "drizzle-orm";
 import { ArrowRight, Bell, CalendarDays, ChartNoAxesCombined, Clock3, MapPin, Users } from "lucide-react";
 import Link from "next/link";
-import { buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { buttonClass, Card, cn, NotLinked, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { employees, punches, shifts, sites, teams, tenants } from "@/db/schema";
-import { DEFAULT_TZ, fmtTime } from "@/lib/format";
-import { requireRole } from "@/lib/session";
-import { pairPunches, payPeriodAt } from "@/lib/workforce";
+import { fmtTime } from "@/lib/format";
+import { requireRole } from "@/lib/auth/session";
+import { pairPunches, payPeriodAt } from "@/lib/attendance/workforce";
+import { DEFAULT_TZ, ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Home" };
 
 const DAY = 86400_000;
-const ymd = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: DEFAULT_TZ }).format(d);
 const fmtDay = (d: Date, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-AU", { timeZone: DEFAULT_TZ, ...opts }).format(d);
 
 function greeting(now: Date) {
@@ -41,39 +41,41 @@ export default async function EmployeeHome() {
         .from(shifts)
         .where(and(eq(shifts.employeeId, me.e.id), eq(shifts.status, "published"), gte(shifts.startsAt, period.start), lt(shifts.startsAt, new Date(now.getTime() + 21 * DAY))))
         .orderBy(asc(shifts.startsAt)),
-      tx.select().from(punches).where(and(eq(punches.employeeId, me.e.id), gte(punches.punchedAt, period.start), isNull(punches.voidedAt))),
-      tx.select({ id: shifts.id, siteId: shifts.siteId }).from(shifts).where(and(isNull(shifts.employeeId), eq(shifts.status, "published"), gte(shifts.startsAt, now))),
+      tx
+        .select()
+        .from(punches)
+        .where(and(eq(punches.employeeId, me.e.id), gte(punches.punchedAt, period.start), isNull(punches.voidedAt))),
+      tx
+        .select({ id: shifts.id, siteId: shifts.siteId })
+        .from(shifts)
+        .where(and(isNull(shifts.employeeId), eq(shifts.status, "published"), gte(shifts.startsAt, now))),
     ]);
     return { me, period, mine, myPunches, open, siteName: new Map(siteRows.map((s) => [s.id, s.name])) };
   });
 
   if (!data) {
-    return (
-      <Card>
-        <EmptyState icon={<Users className="size-5" />} title="Your employee profile isn't linked yet" detail="Ask your manager to link your login to your employee record." />
-      </Card>
-    );
+    return <NotLinked />;
   }
 
   const { me, period, mine, myPunches, open, siteName } = data;
-  const today = ymd(now);
+  const today = ymdIn(now);
   const next = mine.find((s) => s.endsAt > now);
   const worked = pairPunches(myPunches, DEFAULT_TZ).reduce(
     (n, i) => n + (i.end ? (i.end.getTime() - i.start.getTime()) / 3600_000 : i.day === today ? (now.getTime() - i.start.getTime()) / 3600_000 : 0),
     0,
   );
   const inPeriod = mine.filter((s) => s.startsAt < period.end);
-  const workedDays = new Set(myPunches.filter((p) => p.type === "in").map((p) => ymd(p.punchedAt)));
-  const shiftsWorked = inPeriod.filter((s) => workedDays.has(ymd(s.startsAt))).length;
+  const workedDays = new Set(myPunches.filter((p) => p.type === "in").map((p) => ymdIn(p.punchedAt)));
+  const shiftsWorked = inPeriod.filter((s) => workedDays.has(ymdIn(s.startsAt))).length;
   const pct = inPeriod.length ? Math.round((shiftsWorked / inPeriod.length) * 100) : 0;
 
   // This week, Monday to Sunday (dates at noon UTC so they format to the right calendar day).
   const monday = new Date(Date.parse(`${today}T12:00:00Z`) - ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7) * DAY);
   const week = Array.from({ length: 7 }, (_, i) => new Date(monday.getTime() + i * DAY));
   const weekYmd = week.map((d) => d.toISOString().slice(0, 10));
-  const upcoming = mine.filter((s) => s.endsAt > now && weekYmd.includes(ymd(s.startsAt)));
+  const upcoming = mine.filter((s) => s.endsAt > now && weekYmd.includes(ymdIn(s.startsAt)));
   const nextWeekStart = new Date(monday.getTime() + 7 * DAY).toISOString().slice(0, 10);
-  const nextWeek = mine.filter((s) => ymd(s.startsAt) >= nextWeekStart);
+  const nextWeek = mine.filter((s) => ymdIn(s.startsAt) >= nextWeekStart);
   const hours = (s: (typeof mine)[number]) => (s.endsAt.getTime() - s.startsAt.getTime()) / 3600_000 - s.breakMinutes / 60;
 
   return (
@@ -95,7 +97,7 @@ export default async function EmployeeHome() {
               <div className="flex items-center text-[11px] font-medium tracking-[1px] text-white/70 uppercase">
                 Your next shift
                 <span className="flex-1" />
-                {ymd(next.startsAt) === today && (
+                {ymdIn(next.startsAt) === today && (
                   <span className="inline-flex h-6 items-center gap-1.5 rounded-md bg-white px-2 text-[11px] font-medium tracking-normal text-navy normal-case">
                     <span className="size-1.5 rounded-full bg-primary" /> Today
                   </span>
@@ -180,7 +182,7 @@ export default async function EmployeeHome() {
           <div className="mt-4 grid grid-cols-7 gap-1 border-b border-line-soft pb-4 text-center">
             {week.map((d, i) => {
               const isToday = weekYmd[i] === today;
-              const has = mine.some((s) => ymd(s.startsAt) === weekYmd[i]);
+              const has = mine.some((s) => ymdIn(s.startsAt) === weekYmd[i]);
               return (
                 <div key={i} className={cn("flex flex-col items-center rounded-lg py-2", isToday && "bg-navy text-white")}>
                   <span className={cn("text-[11px]", isToday ? "text-white/80" : "text-subtle")}>{fmtDay(d, { weekday: "short" })}</span>
@@ -224,9 +226,7 @@ export default async function EmployeeHome() {
               <Users className="size-5" strokeWidth={1.75} />
             </span>
             <span className="text-xs">
-              <span className="block text-[13px] font-medium text-ink">
-                {open.length ? `${open.length} open shift${open.length === 1 ? "" : "s"} available` : "No open shifts right now"}
-              </span>
+              <span className="block text-[13px] font-medium text-ink">{open.length ? `${open.length} open shift${open.length === 1 ? "" : "s"} available` : "No open shifts right now"}</span>
               <span className="text-subtle">{open.length ? [...new Set(open.map((o) => siteName.get(o.siteId)))].join(" and ") : "We'll let you know when one comes up."}</span>
             </span>
           </div>

@@ -1,10 +1,10 @@
-import { ArrowLeft, Download, SearchX } from "lucide-react";
+import { Download, SearchX } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { BackLink, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Report" };
 
@@ -24,15 +24,16 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
 
   return (
     <>
-      <Link href="/reports" className="mb-3 inline-flex items-center gap-1.5 text-xs text-subtle hover:text-ink">
-        <ArrowLeft className="size-3.5" /> Reports
-      </Link>
+      <BackLink href="/reports">Reports</BackLink>
       <PageHeader
         title={`${r.title} report`}
         meta={`${r.periodLabel} · Generated at ${generated} · ${r.rows.length} row${r.rows.length === 1 ? "" : "s"}`}
         actions={
           <>
-            <Link href={`/reports/schedule?type=${type}&${new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([k]) => k !== "period" && k !== "employee"))).toString()}`} className={buttonClass.secondary}>
+            <Link
+              href={`/reports/schedule?type=${type}&${new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([k]) => k !== "period" && k !== "employee"))).toString()}`}
+              className={buttonClass.secondary}
+            >
               Schedule report
             </Link>
             <a href={`/reports/${type}/export?${q}`} className={buttonClass.primary} download>
@@ -116,7 +117,16 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
                 {r.rows.map((row, i) => (
                   <tr key={i} className="border-b border-line-soft">
                     {r.columns.map((c, j) => (
-                      <td key={c.key} className={cn("h-11 px-4", j === 0 ? "font-medium text-ink" : "text-ink", c.numeric && "text-right tabular-nums", String(row[c.key]).includes("weak") && "text-warning", row[c.key] === "missing" && "text-danger")}>
+                      <td
+                        key={c.key}
+                        className={cn(
+                          "h-11 px-4",
+                          j === 0 ? "font-medium text-ink" : "text-ink",
+                          c.numeric && "text-right tabular-nums",
+                          String(row[c.key]).includes("weak") && "text-warning",
+                          row[c.key] === "missing" && "text-danger",
+                        )}
+                      >
                         {show(row[c.key])}
                       </td>
                     ))}

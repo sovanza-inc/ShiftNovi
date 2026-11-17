@@ -2,9 +2,9 @@ import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { asSystem, withTenant } from "@/db";
 import { deviceCommands, deviceEvents, devices, deviceUsers, punches, sites, tenants, unknownDevices } from "@/db/schema";
-import { notify } from "@/lib/notify";
-import { DEFAULT_TZ, tzOffsetMinutes, zonedToUtc } from "@/lib/format";
-import { handshakeResponse, OP_CODES, parseAttlog, parseCommandReplies, parseInfo, parseOperlog, pushTimeZone } from "./protocol";
+import { notify } from "@/lib/notifications";
+import { handshakeResponse, OP_CODES, parseAttlog, parseCommandReplies, parseInfo, parseOperlog, pushTimeZone } from "@/lib/zk/protocol";
+import { DEFAULT_TZ, tzOffsetMinutes, zonedToUtc } from "@/lib/dates";
 
 export type Caller = { serial: string; ip: string | null; pushVersion?: string | null };
 
@@ -38,7 +38,17 @@ async function resolve(caller: Caller, info?: Record<string, string> | null): Pr
 
     // A terminal that had gone quiet (no poll for 15 minutes) is back: tell the people who look after it.
     if (row.d.lastSeenAt && Date.now() - row.d.lastSeenAt.getTime() > 15 * 60_000)
-      await notify(tx, row.d.tenantId, { roles: ["manager", "admin"] }, { kind: "device", title: `${row.d.name} is back online`, detail: `Last contact ${Math.round((Date.now() - row.d.lastSeenAt.getTime()) / 60_000)} minutes ago. Queued punches upload now.`, href: `/devices/${row.d.id}` });
+      await notify(
+        tx,
+        row.d.tenantId,
+        { roles: ["manager", "admin"] },
+        {
+          kind: "device",
+          title: `${row.d.name} is back online`,
+          detail: `Last contact ${Math.round((Date.now() - row.d.lastSeenAt.getTime()) / 60_000)} minutes ago. Queued punches upload now.`,
+          href: `/devices/${row.d.id}`,
+        },
+      );
 
     await tx
       .update(devices)
@@ -133,21 +143,28 @@ export async function ingestOperlog(caller: Caller, body: string, stamp: string 
       if (l.kind !== "event") return [];
       const at = zonedToUtc(l.localTime, device.tz);
       if (!at) return [];
-      return [{
-        tenantId: device.tenantId,
-        deviceId: device.id,
-        opCode: l.opCode,
-        operator: l.operator || null,
-        occurredAt: at,
-        values: l.values,
-        security: Boolean(OP_CODES[l.opCode]?.security),
-        dedupeKey: `${l.opCode}:${l.operator}:${l.localTime}`,
-      }];
+      return [
+        {
+          tenantId: device.tenantId,
+          deviceId: device.id,
+          opCode: l.opCode,
+          operator: l.operator || null,
+          occurredAt: at,
+          values: l.values,
+          security: Boolean(OP_CODES[l.opCode]?.security),
+          dedupeKey: `${l.opCode}:${l.operator}:${l.localTime}`,
+        },
+      ];
     });
     if (events.length) {
       const added = await tx.insert(deviceEvents).values(events).onConflictDoNothing().returning({ opCode: deviceEvents.opCode, security: deviceEvents.security });
       for (const e of added.filter((x) => x.security))
-        await notify(tx, device.tenantId, { roles: ["admin"] }, { kind: "security", title: `Terminal security event · ${device.name}`, detail: OP_CODES[e.opCode]?.label ?? `Operation ${e.opCode}`, href: `/devices/${device.id}?tab=events` });
+        await notify(
+          tx,
+          device.tenantId,
+          { roles: ["admin"] },
+          { kind: "security", title: `Terminal security event · ${device.name}`, detail: OP_CODES[e.opCode]?.label ?? `Operation ${e.opCode}`, href: `/devices/${device.id}?tab=events` },
+        );
     }
     if (stamp) await tx.update(devices).set({ operlogStamp: stamp }).where(eq(devices.id, device.id));
   });
@@ -167,7 +184,10 @@ export async function ingestOptions(caller: Caller, body: string) {
       .map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]),
   );
   await withTenant(device.tenantId, (tx) =>
-    tx.update(devices).set({ options: sql`${devices.options} || ${JSON.stringify(options)}::jsonb` }).where(eq(devices.id, device.id)),
+    tx
+      .update(devices)
+      .set({ options: sql`${devices.options} || ${JSON.stringify(options)}::jsonb` })
+      .where(eq(devices.id, device.id)),
   );
   return Object.keys(options).length;
 }
@@ -192,7 +212,12 @@ export async function nextCommands(caller: Caller, info: string | null) {
     await tx
       .update(deviceCommands)
       .set({ status: "sent", sentAt: new Date() })
-      .where(inArray(deviceCommands.id, pending.map((p) => p.id)));
+      .where(
+        inArray(
+          deviceCommands.id,
+          pending.map((p) => p.id),
+        ),
+      );
     return pending.map((p) => `C:${p.code}:${p.command}`);
   });
 }

@@ -5,10 +5,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withTenant } from "@/db";
 import { auditLog, leaveRequests, shiftClaims, shifts } from "@/db/schema";
-import { myEmployee } from "@/lib/employee";
-import { notify } from "@/lib/notify";
-import { ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { myEmployee } from "@/lib/people/employee";
+import { notify } from "@/lib/notifications";
+import { requireRole } from "@/lib/auth/session";
+import { ymdIn } from "@/lib/dates";
 
 /** EW5: ask to take an open shift. A manager approves one claim from the roster. */
 export async function claimShift(shiftId: string) {
@@ -37,13 +37,20 @@ export async function claimShift(shiftId: string) {
       .values({ tenantId: active.tenantId, shiftId, employeeId: me.e.id })
       .onConflictDoUpdate({ target: [shiftClaims.shiftId, shiftClaims.employeeId], set: { status: "pending", decidedAt: null, decidedBy: null } })
       .returning({ id: shiftClaims.id });
-    await notify(tx, active.tenantId, { roles: ["manager", "admin"] }, {
-      kind: "approval",
-      title: `${me.e.firstName} ${me.e.lastName} claimed an open shift`,
-      detail: new Intl.DateTimeFormat("en-AU", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" }).format(shift.startsAt),
-      href: `/roster?week=${day}&shift=${shift.id}`,
-      exceptUserId: user.id,
-    });
+    await notify(
+      tx,
+      active.tenantId,
+      { roles: ["manager", "admin"] },
+      {
+        kind: "approval",
+        title: `${me.e.firstName} ${me.e.lastName} claimed an open shift`,
+        detail: new Intl.DateTimeFormat("en-AU", { weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" }).format(
+          shift.startsAt,
+        ),
+        href: `/roster?week=${day}&shift=${shift.id}`,
+        exceptUserId: user.id,
+      },
+    );
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "shift.claim", entity: "shift", entityId: shiftId, meta: { claim: row.id } });
     return null;
   });

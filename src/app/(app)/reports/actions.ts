@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, reportSchedules } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export type ScheduleState = { error?: string };
 
@@ -41,9 +41,20 @@ export async function saveSchedule(_prev: ScheduleState, form: FormData): Promis
   if (v.verify) filters.verify = v.verify;
   const values = { name: v.name, type: v.type, filters, frequency: v.frequency, sendAt: v.sendAt, recipients };
   await withTenant(active.tenantId, async (tx) => {
-    if (v.id) await tx.update(reportSchedules).set(values).where(and(eq(reportSchedules.id, v.id)));
+    if (v.id)
+      await tx
+        .update(reportSchedules)
+        .set(values)
+        .where(and(eq(reportSchedules.id, v.id)));
     else await tx.insert(reportSchedules).values({ tenantId: active.tenantId, ownerId: user.id, ...values });
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: v.id ? "report.schedule_update" : "report.schedule_create", entity: "report", entityId: v.id || null, meta: { name: v.name, frequency: v.frequency, recipients: recipients.length } });
+    await tx.insert(auditLog).values({
+      tenantId: active.tenantId,
+      actorUserId: user.id,
+      action: v.id ? "report.schedule_update" : "report.schedule_create",
+      entity: "report",
+      entityId: v.id || null,
+      meta: { name: v.name, frequency: v.frequency, recipients: recipients.length },
+    });
   });
   revalidatePath("/reports", "layout");
   redirect("/reports?saved=1");

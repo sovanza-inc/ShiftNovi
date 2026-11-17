@@ -1,6 +1,6 @@
 import "server-only";
 import type { NextRequest } from "next/server";
-import type { Caller } from "./ingest";
+import type { Caller } from "@/lib/zk/ingest";
 
 /** Terminals expect plain text and sync their clock from the Date header (§5, §12). */
 export function textReply(body: string, status = 200) {

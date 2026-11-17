@@ -4,11 +4,10 @@ import Link from "next/link";
 import { Badge, buttonClass, Card, EmptyState, Kpi, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { reportDeliveries, reportSchedules } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
+import { fmtDateTime } from "@/lib/format";
 
 export const metadata = { title: "Delivery log" };
-
-const when = (d: Date) => new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" }).format(d);
 
 /** Figma P4: every scheduled delivery and its result. */
 export default async function DeliveriesPage() {
@@ -39,7 +38,7 @@ export default async function DeliveriesPage() {
         }
       />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Kpi label="Latest delivery" value={rows[0] ? when(rows[0].d.createdAt) : "—"} foot={rows[0]?.name ?? "Nothing sent yet"} />
+        <Kpi label="Latest delivery" value={rows[0] ? fmtDateTime(rows[0].d.createdAt) : "—"} foot={rows[0]?.name ?? "Nothing sent yet"} />
         <Kpi label="Active schedules" value={active_} foot={`${scheduled.length} saved report${scheduled.length === 1 ? "" : "s"}`} />
         <Kpi label="Needs attention" value={failed.length} foot={failed.length ? "Failed deliveries" : "No failures"} />
       </div>
@@ -48,7 +47,11 @@ export default async function DeliveriesPage() {
           <EmptyState
             icon={<Mail className="size-5" />}
             title="No deliveries yet"
-            detail={active_ ? `${active_} schedule${active_ === 1 ? " is" : "s are"} saved. Deliveries start once an email service is connected; each one will be listed here.` : "Schedule a report to have it emailed regularly."}
+            detail={
+              active_
+                ? `${active_} schedule${active_ === 1 ? " is" : "s are"} saved. Deliveries start once an email service is connected; each one will be listed here.`
+                : "Schedule a report to have it emailed regularly."
+            }
           />
         ) : (
           <table className="w-full text-xs whitespace-nowrap">
@@ -64,7 +67,7 @@ export default async function DeliveriesPage() {
             <tbody>
               {rows.map(({ d, name }) => (
                 <tr key={d.id} className="border-b border-line-soft">
-                  <td className="h-11 px-4 text-ink">{when(d.createdAt)}</td>
+                  <td className="h-11 px-4 text-ink">{fmtDateTime(d.createdAt)}</td>
                   <td className="px-3 text-ink">{name}</td>
                   <td className="px-3 text-ink">{d.recipients}</td>
                   <td className="px-3 text-ink">{d.rows ?? "—"}</td>

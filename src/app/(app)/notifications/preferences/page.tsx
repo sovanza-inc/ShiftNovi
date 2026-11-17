@@ -1,5 +1,5 @@
-import { NotificationPrefs } from "@/components/notification-prefs";
-import { requireRole } from "@/lib/session";
+import { NotificationPrefs } from "@/components/notifications/notification-prefs";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Notification preferences" };
 

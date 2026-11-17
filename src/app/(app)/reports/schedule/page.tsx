@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { reportSchedules, sites } from "@/db/schema";
 import { isReportType, REPORTS } from "@/lib/reports";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { deleteSchedule } from "../actions";
 import { ScheduleForm } from "./schedule-form";
 
@@ -30,7 +30,15 @@ export default async function SchedulePage({ searchParams }: PageProps<"/reports
         initial={
           s
             ? { id: s.id, name: s.name, type: s.type, site: s.filters.site ?? "", verify: s.filters.verify ?? "", frequency: s.frequency, sendAt: s.sendAt, recipients: s.recipients.join(", ") }
-            : { name: `${REPORTS[type as keyof typeof REPORTS].title} · ${siteName ?? "all sites"}`, type, site: str("site"), verify: str("verify"), frequency: "weekly:1", sendAt: "07:00", recipients: "" }
+            : {
+                name: `${REPORTS[type as keyof typeof REPORTS].title} · ${siteName ?? "all sites"}`,
+                type,
+                site: str("site"),
+                verify: str("verify"),
+                frequency: "weekly:1",
+                sendAt: "07:00",
+                recipients: "",
+              }
         }
         del={
           s ? (

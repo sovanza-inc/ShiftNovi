@@ -13,7 +13,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-AU" className={`${inter.variable} h-full antialiased`}>
       {/* Browser extensions (e.g. Grammarly) add attributes to <body> before React loads. */}
-      <body className="min-h-full" suppressHydrationWarning>{children}</body>
+      <body className="min-h-full" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }

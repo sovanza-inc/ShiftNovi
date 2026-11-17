@@ -1,23 +1,12 @@
 import { sql } from "drizzle-orm";
-import {
-  boolean,
-  customType,
-  date,
-  index,
-  integer,
-  jsonb,
-  numeric,
-  pgEnum,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { boolean, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
 
-const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
+const id = () =>
+  uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`);
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 // Every tenant-owned table carries tenant_id; row-level security (see drizzle/0001_rls.sql) filters on it.
 const tenantId = () =>
@@ -252,10 +241,7 @@ export const punches = pgTable(
     reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex("punches_tenant_dedupe_uq").on(t.tenantId, t.dedupeKey),
-    index("punches_tenant_time_idx").on(t.tenantId, t.punchedAt),
-  ],
+  (t) => [uniqueIndex("punches_tenant_dedupe_uq").on(t.tenantId, t.dedupeKey), index("punches_tenant_time_idx").on(t.tenantId, t.punchedAt)],
 );
 
 // T5: a manager signed off an employee's hours for one pay period. Any later punch change removes the approval.
@@ -376,7 +362,10 @@ export const reportSchedules = pgTable("report_schedules", {
   // "weekly:1" = Mondays, "fortnightly:1" = every second Monday, "none" = saved only.
   frequency: text("frequency").notNull().default("none"),
   sendAt: text("send_at").notNull().default("07:00"),
-  recipients: text("recipients").array().notNull().default(sql`'{}'::text[]`),
+  recipients: text("recipients")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
 });
@@ -493,10 +482,7 @@ export const deviceEvents = pgTable(
     dedupeKey: text("dedupe_key").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [
-    uniqueIndex("device_events_device_dedupe_uq").on(t.deviceId, t.dedupeKey),
-    index("device_events_tenant_time_idx").on(t.tenantId, t.occurredAt),
-  ],
+  (t) => [uniqueIndex("device_events_device_dedupe_uq").on(t.deviceId, t.dedupeKey), index("device_events_tenant_time_idx").on(t.tenantId, t.occurredAt)],
 );
 
 // Terminals that called in with a serial number no workspace has registered. Not tenant data (no RLS).

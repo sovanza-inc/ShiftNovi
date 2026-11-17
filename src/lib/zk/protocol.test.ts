@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  handshakeResponse,
-  parseAttlog,
-  parseCommandReplies,
-  parseInfo,
-  parseOperlog,
-  punchTypeFromStatus,
-  pushTimeZone,
-  verifyModeFromCode,
-} from "./protocol";
+import { handshakeResponse, parseAttlog, parseCommandReplies, parseInfo, parseOperlog, punchTypeFromStatus, pushTimeZone, verifyModeFromCode } from "@/lib/zk/protocol";
 
 describe("parseAttlog", () => {
   it("parses tab-separated records and converts Sydney wall-clock to UTC", () => {

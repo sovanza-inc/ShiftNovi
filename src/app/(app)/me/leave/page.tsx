@@ -1,15 +1,15 @@
 import { eq } from "drizzle-orm";
-import { CalendarCheck, CircleCheck, Users } from "lucide-react";
+import { CalendarCheck } from "lucide-react";
 import Link from "next/link";
-import { Badge, buttonClass, Card, cn, EmptyState, Kpi, PageHeader } from "@/components/ui";
+import { Badge, buttonClass, Card, cn, EmptyState, Kpi, Notice, NotLinked, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { employees } from "@/db/schema";
 import { fmtAgo } from "@/lib/format";
 import { balanceSource, myLeave } from "@/lib/leave";
-import { leaveRange } from "@/lib/leave-calc";
-import { ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { leaveRange } from "@/lib/leave/calc";
+import { requireRole } from "@/lib/auth/session";
 import { cancelLeave } from "./actions";
+import { ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Leave" };
 
@@ -25,11 +25,7 @@ export default async function MeLeavePage({ searchParams }: PageProps<"/me/leave
     return e ? myLeave(tx, e.id, ymdIn(new Date())) : null;
   });
   if (!data) {
-    return (
-      <Card>
-        <EmptyState icon={<Users className="size-5" />} title="Your employee profile isn't linked yet" detail="Ask your manager to link your login to your employee record." />
-      </Card>
-    );
+    return <NotLinked />;
   }
   const pending = data.requests.filter((r) => r.status === "pending");
   const shown = data.balances.slice(0, 2);
@@ -45,15 +41,16 @@ export default async function MeLeavePage({ searchParams }: PageProps<"/me/leave
           </Link>
         }
       />
-      {sp.sent === "1" && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
-          <CircleCheck className="size-4" /> Leave request sent. Your manager will review it and you’ll see the decision here.
-        </div>
-      )}
+      {sp.sent === "1" && <Notice>Leave request sent. Your manager will review it and you’ll see the decision here.</Notice>}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {shown.map((b) => (
-          <Kpi key={b.typeId} label={b.name} value={b.hours != null ? `${b.hours.toFixed(1)} h` : "—"} foot={b.hours != null ? `${balanceSource(b.source)} · ${fmtAgo(b.updatedAt)}` : balanceSource(null)} />
+          <Kpi
+            key={b.typeId}
+            label={b.name}
+            value={b.hours != null ? `${b.hours.toFixed(1)} h` : "—"}
+            foot={b.hours != null ? `${balanceSource(b.source)} · ${fmtAgo(b.updatedAt)}` : balanceSource(null)}
+          />
         ))}
         <Kpi label="Pending requests" value={pending.length} foot={pending.length ? "Awaiting manager review" : "Nothing waiting"} />
       </div>

@@ -1,10 +1,10 @@
-import { CalendarCheck, CalendarDays, CircleCheck } from "lucide-react";
+import { CalendarCheck, CalendarDays } from "lucide-react";
 import Link from "next/link";
-import { Avatar, Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { Avatar, Badge, buttonClass, Card, CheckField, cn, DefinitionList, EmptyState, Field, fieldClass, Modal, Notice, PageHeader, PillTabs, textareaClass } from "@/components/ui";
 import { withTenant } from "@/db";
 import { balanceSource, type LeaveStatus, leaveQueue } from "@/lib/leave";
-import { leaveRange } from "@/lib/leave-calc";
-import { requireRole } from "@/lib/session";
+import { leaveRange } from "@/lib/leave/calc";
+import { requireRole } from "@/lib/auth/session";
 import { fmtAgo } from "@/lib/format";
 import { approveLeave, declineLeave } from "./actions";
 
@@ -45,26 +45,20 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
         }
       />
 
-      {str("done") === "approved" && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
-          <CircleCheck className="size-4" /> Leave approved. It now shows on the roster and goes to payroll with the pay period.
-        </div>
-      )}
-      {str("done") === "declined" && <div className="mb-4 rounded-lg border border-line bg-white px-4 py-2.5 text-xs text-subtle">Leave declined. Your comment is shown to the employee.</div>}
-      {str("done") === "stale" && <div className="mb-4 rounded-lg bg-warning-soft px-4 py-2.5 text-xs text-warning">That request was already decided or withdrawn.</div>}
+      {str("done") === "approved" && <Notice>Leave approved. It now shows on the roster and goes to payroll with the pay period.</Notice>}
+      {str("done") === "declined" && <Notice tone="info">Leave declined. Your comment is shown to the employee.</Notice>}
+      {str("done") === "stale" && <Notice tone="warning">That request was already decided or withdrawn.</Notice>}
 
-      <nav className="mb-5 flex flex-wrap gap-2 text-xs" aria-label="Status">
-        {tabs.map((t) => (
-          <Link
-            key={t.key}
-            href={`/leave?${new URLSearchParams({ status: t.key, ...(filter ? { site: filter } : {}) })}`}
-            className={cn("rounded-md border px-3 py-1.5", status === t.key ? "border-pale bg-pale font-medium text-navy" : "border-line bg-white text-ink hover:bg-canvas")}
-          >
-            {t.label}
-            {t.key === "pending" && q.counts.pending > 0 && <span className="ml-1.5">{q.counts.pending}</span>}
-          </Link>
-        ))}
-      </nav>
+      <PillTabs
+        label="Status"
+        className="mb-5"
+        items={tabs.map((t) => ({
+          href: `/leave?${new URLSearchParams({ status: t.key, ...(filter ? { site: filter } : {}) })}`,
+          label: t.label,
+          active: status === t.key,
+          count: t.key === "pending" ? q.counts.pending : undefined,
+        }))}
+      />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="grid gap-4">
@@ -103,7 +97,9 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
                     <p className="text-xs text-subtle">Available balance</p>
                     <p className="mt-1 text-[15px] font-semibold text-ink">
                       {!r.tracksBalance ? "Not applicable" : r.balance ? `${r.balance.hours.toFixed(1)} h` : "Not available"}
-                      {r.balance && r.status === "pending" && r.hours > r.balance.hours && <span className="ml-2 text-xs font-medium text-danger">exceeds by {(r.hours - r.balance.hours).toFixed(1)} h</span>}
+                      {r.balance && r.status === "pending" && r.hours > r.balance.hours && (
+                        <span className="ml-2 text-xs font-medium text-danger">exceeds by {(r.hours - r.balance.hours).toFixed(1)} h</span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -112,7 +108,9 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
                     {r.note && <p className="text-ink/80">{r.note}</p>}
                     {r.status !== "pending" && (
                       <p className="mt-1">
-                        {r.status === "cancelled" ? "Withdrawn by the employee" : `${r.status === "approved" ? "Approved" : "Declined"}${r.decidedBy ? ` by ${r.decidedBy}` : ""}${r.decidedAt ? ` · ${fmtAgo(r.decidedAt)}` : ""}`}
+                        {r.status === "cancelled"
+                          ? "Withdrawn by the employee"
+                          : `${r.status === "approved" ? "Approved" : "Declined"}${r.decidedBy ? ` by ${r.decidedBy}` : ""}${r.decidedAt ? ` · ${fmtAgo(r.decidedAt)}` : ""}`}
                         {r.decisionComment && ` · “${r.decisionComment}”`}
                       </p>
                     )}
@@ -161,70 +159,73 @@ export default async function LeavePage({ searchParams }: PageProps<"/leave">) {
       </div>
 
       {approving && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Approve leave">
-          <Link href={href()} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
-          <form action={approveLeave.bind(null, approving.id, filter)} className="relative w-full max-w-md rounded-card bg-white p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold">Approve {approving.firstName}’s leave?</h2>
-            <p className="mt-1 text-xs text-subtle">
-              {approving.type} · {leaveRange(approving.startDate, approving.endDate, true)}
-            </p>
-            <dl className="mt-4 rounded-lg border border-line text-xs">
-              {[
-                ["Duration", approving.partDay ? `${approving.hours.toFixed(1)} h part day` : `${plural(approving.days, "day")} · ${approving.hours.toFixed(1)} h`],
-                ["Available balance", !approving.tracksBalance ? "Not applicable" : approving.balance ? `${approving.balance.hours.toFixed(1)} h` : "Not available"],
-                ["Roster impact", approving.partDay || !approving.affectedShiftIds.length ? "No shifts affected" : `${plural(approving.affectedShiftIds.length, "shift")} need cover`],
-              ].map(([k, v]) => (
-                <div key={k} className="flex justify-between border-b border-line-soft px-4 py-2.5 last:border-0">
-                  <dt className="text-subtle">{k}</dt>
-                  <dd className="font-medium text-ink">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            {!approving.partDay && approving.affectedShiftIds.length > 0 && (
-              <label className="mt-4 flex items-start gap-2.5 text-xs text-ink">
-                <input type="checkbox" name="makeOpen" defaultChecked className="mt-0.5 size-4 accent-[#092d72]" />
-                <span>
-                  Make the affected shifts open shifts
-                  <span className="block text-[11px] text-subtle">Other staff can claim them, and they stop counting as {approving.firstName}’s rostered hours.</span>
-                </span>
-              </label>
-            )}
-            <label className="mt-4 grid gap-1.5 text-xs text-ink">
-              Comment (optional)
-              <input name="comment" maxLength={300} className="h-10 rounded-md border border-line px-3 text-sm outline-none focus:border-primary focus:ring-3 focus:ring-primary/15" placeholder="Enjoy the break" />
-            </label>
-            <p className="mt-4 text-xs text-subtle">The request is marked approved and included with the pay period export.</p>
-            <div className="mt-5 flex justify-end gap-2">
+        <Modal
+          title={`Approve ${approving.firstName}’s leave?`}
+          subtitle={`${approving.type} · ${leaveRange(approving.startDate, approving.endDate, true)}`}
+          close={href()}
+          action={approveLeave.bind(null, approving.id, filter)}
+          footer={
+            <>
               <Link href={href()} scroll={false} className={buttonClass.secondary}>
                 Cancel
               </Link>
               <button className={buttonClass.primary}>Approve leave</button>
-            </div>
-          </form>
-        </div>
+            </>
+          }
+        >
+          <DefinitionList
+            className="mt-4 rounded-lg border border-line px-4"
+            items={[
+              ["Duration", approving.partDay ? `${approving.hours.toFixed(1)} h part day` : `${plural(approving.days, "day")} · ${approving.hours.toFixed(1)} h`],
+              ["Available balance", !approving.tracksBalance ? "Not applicable" : approving.balance ? `${approving.balance.hours.toFixed(1)} h` : "Not available"],
+              ["Roster impact", approving.partDay || !approving.affectedShiftIds.length ? "No shifts affected" : `${plural(approving.affectedShiftIds.length, "shift")} need cover`],
+            ]}
+          />
+          <div className="mt-4 grid gap-4">
+            {!approving.partDay && approving.affectedShiftIds.length > 0 && (
+              <CheckField
+                name="makeOpen"
+                defaultChecked
+                label="Make the affected shifts open shifts"
+                help={`Other staff can claim them, and they stop counting as ${approving.firstName}’s rostered hours.`}
+              />
+            )}
+            <Field label="Comment (optional)">
+              <input name="comment" maxLength={300} className={fieldClass} placeholder="Enjoy the break" />
+            </Field>
+            <p className="text-xs text-subtle">The request is marked approved and included with the pay period export.</p>
+          </div>
+        </Modal>
       )}
 
       {declining && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Decline leave">
-          <Link href={href()} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
-          <form action={declineLeave.bind(null, declining.id, filter)} className="relative w-full max-w-md rounded-card bg-white p-6 shadow-2xl">
-            <h2 className="text-lg font-semibold">Decline {declining.firstName}’s leave?</h2>
-            <p className="mt-1 text-xs text-subtle">
-              {declining.type} · {leaveRange(declining.startDate, declining.endDate, true)}
-            </p>
-            <label className="mt-4 grid gap-1.5 text-xs text-ink">
-              Reason for the employee
-              <textarea name="comment" required minLength={3} maxLength={300} rows={3} className="rounded-md border border-line px-3 py-2 text-sm outline-none focus:border-primary focus:ring-3 focus:ring-primary/15" placeholder="e.g. Two people are already off that week. Could you move it to the following week?" />
-            </label>
-            {str("error") === "comment" && <p className="mt-2 text-xs text-danger">Add a short reason so they know what to change.</p>}
-            <div className="mt-5 flex justify-end gap-2">
+        <Modal
+          title={`Decline ${declining.firstName}’s leave?`}
+          subtitle={`${declining.type} · ${leaveRange(declining.startDate, declining.endDate, true)}`}
+          close={href()}
+          action={declineLeave.bind(null, declining.id, filter)}
+          footer={
+            <>
               <Link href={href()} scroll={false} className={buttonClass.secondary}>
                 Cancel
               </Link>
-              <button className="inline-flex h-9 items-center justify-center rounded-md bg-danger px-4 text-[13px] font-medium text-white hover:bg-danger/90">Decline leave</button>
-            </div>
-          </form>
-        </div>
+              <button className={buttonClass.danger}>Decline leave</button>
+            </>
+          }
+        >
+          <Field label="Reason for the employee" className="mt-4">
+            <textarea
+              name="comment"
+              required
+              minLength={3}
+              maxLength={300}
+              rows={3}
+              className={textareaClass}
+              placeholder="e.g. Two people are already off that week. Could you move it to the following week?"
+            />
+          </Field>
+          {str("error") === "comment" && <p className="mt-2 text-xs text-danger">Add a short reason so they know what to change.</p>}
+        </Modal>
       )}
     </>
   );

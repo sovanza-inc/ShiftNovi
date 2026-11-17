@@ -5,8 +5,7 @@ import { Suspense, useActionState } from "react";
 import { buttonClass } from "@/components/ui";
 import { login, type LoginState } from "./actions";
 
-const input =
-  "h-11 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none placeholder:text-muted focus:border-primary focus:ring-3 focus:ring-primary/15";
+const input = "h-11 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none placeholder:text-muted focus:border-primary focus:ring-3 focus:ring-primary/15";
 
 /** Carries ?next= through sign-in. Isolated in its own boundary so the form itself is never swapped out. */
 function NextField() {

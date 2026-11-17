@@ -6,8 +6,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { asSystem, withTenant } from "@/db";
 import { auditLog, employees, users } from "@/db/schema";
-import { myEmployee } from "@/lib/employee";
-import { requireRole } from "@/lib/session";
+import { myEmployee } from "@/lib/people/employee";
+import { requireRole } from "@/lib/auth/session";
 
 export type FormState = { error?: string; ok?: string };
 
@@ -31,7 +31,10 @@ export async function saveProfile(_prev: FormState, form: FormData): Promise<For
   return withTenant(active.tenantId, async (tx) => {
     const me = await myEmployee(tx, user.id);
     if (!me) return { error: "Your login isn't linked to an employee record yet." };
-    await tx.update(employees).set({ phone: v.phone || null, email: v.email || null, address: v.address || null, emergencyContact: v.emergencyContact || null }).where(eq(employees.id, me.e.id));
+    await tx
+      .update(employees)
+      .set({ phone: v.phone || null, email: v.email || null, address: v.address || null, emergencyContact: v.emergencyContact || null })
+      .where(eq(employees.id, me.e.id));
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "profile.update", entity: "employee", entityId: me.e.id });
     revalidatePath("/me/profile");
     return { ok: "Profile saved." };
@@ -49,7 +52,10 @@ export async function changePassword(_prev: FormState, form: FormData): Promise<
   return asSystem(async (tx) => {
     const [u] = await tx.select().from(users).where(eq(users.id, user.id));
     if (!u?.passwordHash || !(await bcrypt.compare(current, u.passwordHash))) return { error: "Your current password is incorrect." };
-    await tx.update(users).set({ passwordHash: await bcrypt.hash(next, 10) }).where(eq(users.id, user.id));
+    await tx
+      .update(users)
+      .set({ passwordHash: await bcrypt.hash(next, 10) })
+      .where(eq(users.id, user.id));
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "auth.password_change", entity: "user", entityId: user.id });
     return { ok: "Password changed. Use it next time you sign in." };
   });

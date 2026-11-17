@@ -2,13 +2,13 @@ import { Fingerprint, MapPin } from "lucide-react";
 import Link from "next/link";
 import { Avatar, Badge, buttonClass, Card, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { consentOverview } from "@/lib/consents";
-import { requireRole } from "@/lib/session";
+import { consentOverview } from "@/lib/people/consents";
+import { requireRole } from "@/lib/auth/session";
 import { retentionLabel } from "@/lib/settings";
+import { fmtLongDate } from "@/lib/format";
 
 export const metadata = { title: "Privacy & consent" };
 
-const fmtDay = (d: Date) => new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney" }).format(d);
 const channel = (c: string | null) => (c === "web" ? "Browser" : c === "terminal" ? "Terminal enrolment" : c === "ios" ? "iOS app" : c === "android" ? "Android app" : (c ?? "—"));
 const locationBadge = {
   accepted: <Badge tone="success">Accepted</Badge>,
@@ -39,7 +39,10 @@ export default async function PrivacyPage() {
           <h2 className="flex items-center gap-2 text-[15px] font-semibold">
             <Fingerprint className="size-4 text-subtle" /> Biometric notice
           </h2>
-          <p className="mt-2 text-xs leading-5 text-subtle">Face and fingerprint templates stay on the terminal. ShiftNovi never receives them; it keeps the employee link, the verification method and punch times. Staff acknowledge this notice when they’re enrolled on a terminal.</p>
+          <p className="mt-2 text-xs leading-5 text-subtle">
+            Face and fingerprint templates stay on the terminal. ShiftNovi never receives them; it keeps the employee link, the verification method and punch times. Staff acknowledge this notice when
+            they’re enrolled on a terminal.
+          </p>
           <Badge tone="info" className="mt-3">
             {c.biometric.acknowledged} of {c.biometric.total} acknowledged
           </Badge>
@@ -94,7 +97,7 @@ export default async function PrivacyPage() {
                     <td className="px-3 text-subtle">
                       {r.biometric ? `v${r.biometric.noticeVersion}` : "—"} / {r.location ? `v${r.location.noticeVersion}` : "—"}
                     </td>
-                    <td className="px-3 text-subtle">{last ? fmtDay(last.createdAt) : "—"}</td>
+                    <td className="px-3 text-subtle">{last ? fmtLongDate(last.createdAt) : "—"}</td>
                     <td className="px-4 text-subtle">{last ? channel(last.channel) : "—"}</td>
                   </tr>
                 );

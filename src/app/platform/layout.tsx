@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { AppFrame } from "@/components/app-frame";
-import { ShellFallback } from "@/components/shell-fallback";
-import { UserFooter } from "@/components/user-footer";
+import { AppFrame } from "@/components/shell/app-frame";
+import { ShellFallback } from "@/components/shell/shell-fallback";
+import { UserFooter } from "@/components/shell/user-footer";
 import { platformNav } from "@/lib/nav";
-import { requireSuperAdmin } from "@/lib/session";
+import { requireSuperAdmin } from "@/lib/auth/session";
 
 // Every page here depends on who is signed in, so navigations block on the server by design.
 export const instant = false;

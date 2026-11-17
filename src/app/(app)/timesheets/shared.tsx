@@ -45,5 +45,3 @@ export function PeriodNav({ label, prev, next, href }: { label: string; prev: st
     </span>
   );
 }
-
-export const shortDate = (d: Date) => new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "Australia/Sydney" }).format(d);

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { HOME_COOKIE, HOME_PATHS } from "@/lib/home-cookie";
+import { HOME_COOKIE, HOME_PATHS } from "@/lib/auth/home-cookie";
 
 // Optimistic check only: real authorisation happens in src/lib/session.ts on every page.
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];

@@ -6,11 +6,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, consentRecords, punches, sites, tenants } from "@/db/schema";
-import { type ClockAction, clockState, geofenceCheck } from "@/lib/clock";
-import { locationConsent, myEmployee } from "@/lib/employee";
-import { startOfToday } from "@/lib/format";
-import { requireRole } from "@/lib/session";
+import { type ClockAction, clockState, geofenceCheck } from "@/lib/attendance/clock";
+import { locationConsent, myEmployee } from "@/lib/people/employee";
+import { requireRole } from "@/lib/auth/session";
 import { locationSettings } from "@/lib/settings";
+import { startOfToday } from "@/lib/dates";
 
 export type ClockResult = { ok: true; distance: number } | { ok: false; error: string; distance?: number };
 
@@ -44,8 +44,10 @@ export async function clockPunch(input: { type: ClockAction; siteId: string; lat
     if (!site?.latitude || !site.longitude) return { ok: false, error: "This site has no location set. Use the site terminal instead." };
 
     const check = geofenceCheck({ lat: v.lat, lng: v.lng, accuracy: v.accuracy }, { lat: Number(site.latitude), lng: Number(site.longitude), radiusM: site.radiusM });
-    if (check.tooVague) return { ok: false, error: `Your location is only accurate to ${Math.round(v.accuracy)} m. Move near a window or turn on precise location, then refresh.`, distance: check.distance };
-    if (!check.inside && settings.restrictToRadius) return { ok: false, error: `You're ${check.distance} m from ${site.name}. Clocking in is only allowed within ${site.radiusM} m.`, distance: check.distance };
+    if (check.tooVague)
+      return { ok: false, error: `Your location is only accurate to ${Math.round(v.accuracy)} m. Move near a window or turn on precise location, then refresh.`, distance: check.distance };
+    if (!check.inside && settings.restrictToRadius)
+      return { ok: false, error: `You're ${check.distance} m from ${site.name}. Clocking in is only allowed within ${site.radiusM} m.`, distance: check.distance };
 
     // The punch must make sense after what was recorded today (no double clock-in, no break while clocked out).
     const today = await tx
@@ -71,7 +73,9 @@ export async function clockPunch(input: { type: ClockAction; siteId: string; lat
       withinGeofence: check.inside,
       dedupeKey: `web:${id}`,
     });
-    await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: `clock.${v.type}`, entity: "punch", entityId: id, meta: { site: site.name, distance: check.distance } });
+    await tx
+      .insert(auditLog)
+      .values({ tenantId: active.tenantId, actorUserId: user.id, action: `clock.${v.type}`, entity: "punch", entityId: id, meta: { site: site.name, distance: check.distance } });
     return { ok: true, distance: check.distance };
   });
   if (result.ok) {

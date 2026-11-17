@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { asSystem } from "@/db";
 import { tenants } from "@/db/schema";
-import { requireSuperAdmin } from "@/lib/session";
+import { requireSuperAdmin } from "@/lib/auth/session";
 
 export const metadata = { title: "Tenants" };
 
@@ -34,7 +34,12 @@ export default async function TenantsPage({ searchParams }: PageProps<"/platform
   const selected = filtered.find((r) => r.t.id === sp.id) ?? filtered[0];
   const totalEmployees = rows.reduce((n, r) => n + r.employees, 0);
   const href = (id: string) => `/platform?${new URLSearchParams({ ...(q ? { q } : {}), id })}`;
-  const city = (address: string | null) => address?.split(",").at(-1)?.trim().replace(/\s\d{4}$/, "") ?? "";
+  const city = (address: string | null) =>
+    address
+      ?.split(",")
+      .at(-1)
+      ?.trim()
+      .replace(/\s\d{4}$/, "") ?? "";
 
   return (
     <>
@@ -68,7 +73,13 @@ export default async function TenantsPage({ searchParams }: PageProps<"/platform
             <span className="flex-1" />
             <form className="flex h-9 w-full items-center gap-2 rounded-md border border-line bg-canvas/60 px-2.5 sm:w-64">
               <Search className="size-4 text-subtle" />
-              <input name="q" defaultValue={q} placeholder="Search organisations…" aria-label="Search organisations" className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-subtle" />
+              <input
+                name="q"
+                defaultValue={q}
+                placeholder="Search organisations…"
+                aria-label="Search organisations"
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-subtle"
+              />
             </form>
           </div>
           {filtered.length === 0 ? (

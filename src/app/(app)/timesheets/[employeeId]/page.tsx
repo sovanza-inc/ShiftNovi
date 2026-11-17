@@ -1,22 +1,18 @@
-import { ArrowLeft, ArrowRight, CircleCheck, Clock3, CreditCard, Fingerprint, KeyRound, Lock, PenLine, ScanFace, Smartphone, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Clock3, CreditCard, Fingerprint, KeyRound, Lock, PenLine, ScanFace, Smartphone, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Avatar, Badge, buttonClass, Card, cn, Kpi } from "@/components/ui";
+import { Avatar, BackLink, Badge, buttonClass, Card, cn, Drawer, Kpi, Notice, SegmentedLinks } from "@/components/ui";
 import { withTenant } from "@/db";
-import { DEFAULT_TZ, fmtTime, punchTypeLabel, verifyLabel } from "@/lib/format";
-import { addDays, ymdIn } from "@/lib/roster";
-import { isWeekend } from "@/lib/leave-calc";
-import { requireRole } from "@/lib/session";
+import { fmtDay, fmtHm, fmtShortDate, fmtTime, punchTypeLabel, verifyLabel } from "@/lib/format";
+import { requireRole } from "@/lib/auth/session";
 import { type EmployeeTimesheet, employeeTimesheet } from "@/lib/timesheets";
-import type { TsException } from "@/lib/timesheet-calc";
+import type { TsException } from "@/lib/timesheets/calc";
 import { approveTimesheet, confirmEvidence, reopenTimesheet } from "../actions";
-import { fmtH, fmtVar, PeriodNav, shortDate, StatusBadge } from "../shared";
+import { fmtH, fmtVar, PeriodNav, StatusBadge } from "../shared";
 import { PunchForm } from "./punch-form";
+import { addDays, isWeekend, ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Timesheet" };
-
-const dayTitle = (ymd: string) => new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
-const hhmm = (d: Date) => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DEFAULT_TZ }).format(d);
 
 const errors: Record<string, string> = {
   exceptions: "Resolve the open exceptions before approving.",
@@ -69,9 +65,7 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
 
   return (
     <>
-      <Link href={`/timesheets?period=${period}`} className="mb-3 inline-flex items-center gap-1.5 text-xs text-subtle hover:text-ink">
-        <ArrowLeft className="size-3.5" /> Timesheets
-      </Link>
+      <BackLink href={`/timesheets?period=${period}`}>Timesheets</BackLink>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
           <Avatar name={name} src={e.photoUrl} size={44} />
@@ -105,24 +99,18 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
         </div>
       </div>
 
-      {sp.approved === "1" && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
-          <CircleCheck className="size-4" /> Timesheet approved: {fmtH(ts.calc.worked)}.
-        </div>
-      )}
-      {str("error") && errors[str("error")!] && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-4 py-2.5 text-xs text-danger">
-          {errors[str("error")!]}
-        </p>
-      )}
+      {sp.approved === "1" && <Notice>Timesheet approved: {fmtH(ts.calc.worked)}.</Notice>}
+      {str("error") && errors[str("error")!] && <Notice tone="danger">{errors[str("error")!]}</Notice>}
       {ts.lock && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2.5 text-xs text-subtle">
-          <Lock className="size-4 text-primary" /> Pay period locked {shortDate(ts.lock.lockedAt)}
+          <Lock className="size-4 text-primary" /> Pay period locked {fmtShortDate(ts.lock.lockedAt)}
           {ts.lock.by ? ` by ${ts.lock.by}` : ""}. Hours are read-only.
         </div>
       )}
       {ts.changedSinceApproval && !ts.lock && (
-        <div className="mb-4 rounded-lg border border-warning/30 bg-warning-soft px-4 py-2.5 text-xs text-warning">New punches arrived after this timesheet was approved. Check them and approve again.</div>
+        <div className="mb-4 rounded-lg border border-warning/30 bg-warning-soft px-4 py-2.5 text-xs text-warning">
+          New punches arrived after this timesheet was approved. Check them and approve again.
+        </div>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -134,7 +122,11 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
           suffix="h"
           foot={ts.calc.variance > 0.05 ? "Hours above the roster" : ts.calc.variance < -0.05 ? "Hours below the roster" : "Matches the roster"}
         />
-        <Kpi label="Open exceptions" value={<span className={blocking ? "text-warning" : undefined}>{blocking}</span>} foot={blocking ? "Review before approval" : ts.approval ? `Approved ${shortDate(ts.approval.approvedAt)}${ts.approval.by ? ` by ${ts.approval.by}` : ""}` : "Ready to approve"} />
+        <Kpi
+          label="Open exceptions"
+          value={<span className={blocking ? "text-warning" : undefined}>{blocking}</span>}
+          foot={blocking ? "Review before approval" : ts.approval ? `Approved ${fmtShortDate(ts.approval.approvedAt)}${ts.approval.by ? ` by ${ts.approval.by}` : ""}` : "Ready to approve"}
+        />
       </div>
 
       <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -145,13 +137,12 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
               <p className="text-[11px] text-subtle">Device, mobile and manual evidence</p>
             </div>
             <span className="flex-1" />
-            <nav className="flex rounded-md border border-line p-0.5 text-xs">
-              {(["all", "exceptions"] as const).map((v) => (
-                <Link key={v} href={v === "all" ? base : q({ view: v })} className={cn("rounded px-3 py-1", view === v ? "bg-pale font-medium text-navy" : "text-subtle hover:text-ink")}>
-                  {v === "all" ? "All punches" : "Exceptions"}
-                </Link>
-              ))}
-            </nav>
+            <SegmentedLinks
+              items={[
+                { href: base, label: "All punches", active: view === "all" },
+                { href: q({ view: "exceptions" }), label: "Exceptions", active: view === "exceptions" },
+              ]}
+            />
           </div>
 
           <div className="mt-3">
@@ -159,12 +150,8 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
             {days.map((d) => (
               <section key={d.ymd} className="mb-1">
                 <div className="flex h-8 items-center rounded-md bg-table-head px-3 text-[11px]">
-                  <span className="font-medium text-ink">{dayTitle(d.ymd)}</span>
-                  {d.shifts.length > 0 && (
-                    <span className="ml-2 text-faint">
-                      Rostered {d.shifts.map((s) => `${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}`).join(", ")}
-                    </span>
-                  )}
+                  <span className="font-medium text-ink">{fmtDay(d.ymd)}</span>
+                  {d.shifts.length > 0 && <span className="ml-2 text-faint">Rostered {d.shifts.map((s) => `${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}`).join(", ")}</span>}
                   <span className="flex-1" />
                   <DaySummary leave={leaveOn(d.ymd)} calc={d.calc} hasPunches={d.punches.some((p) => !p.voidedAt)} past={d.ymd < today} q={q} ymd={d.ymd} editable={editable} />
                 </div>
@@ -173,7 +160,7 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
                     const Icon = punchIcon(p);
                     return (
                       <li key={p.id} className={cn("flex items-center gap-4 border-b border-line-soft px-3 py-3 last:border-0", p.voidedAt && "opacity-55")}>
-                        <span className={cn("w-11 text-[13px] font-semibold text-ink tabular-nums", p.voidedAt && "line-through")}>{hhmm(p.punchedAt)}</span>
+                        <span className={cn("w-11 text-[13px] font-semibold text-ink tabular-nums", p.voidedAt && "line-through")}>{fmtHm(p.punchedAt)}</span>
                         <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", flagged.has(p.id) ? "bg-warning-soft text-warning" : "bg-canvas text-subtle")}>
                           <Icon className="size-4" strokeWidth={1.75} />
                         </span>
@@ -215,7 +202,13 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
             <div className="flex items-center">
               <h2 className="text-[15px] font-semibold">Review queue</h2>
               <span className="flex-1" />
-              {blocking > 0 ? <Badge tone="warning">{blocking} exception{blocking === 1 ? "" : "s"}</Badge> : <Badge tone="success">Clear</Badge>}
+              {blocking > 0 ? (
+                <Badge tone="warning">
+                  {blocking} exception{blocking === 1 ? "" : "s"}
+                </Badge>
+              ) : (
+                <Badge tone="success">Clear</Badge>
+              )}
             </div>
             <ul className="mt-2">
               {queue.map((item, i) => (
@@ -228,9 +221,7 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
               {ts.calc.overtime > 0.05 && (
                 <li className="border-b border-line-soft py-3.5 last:border-0">
                   <p className="text-[13px] font-semibold text-ink">Overtime</p>
-                  <p className="mt-0.5 text-[11px] leading-4 text-subtle">
-                    {ts.calc.overtime.toFixed(1)} hours above the roster this period. Check the hours before approving.
-                  </p>
+                  <p className="mt-0.5 text-[11px] leading-4 text-subtle">{ts.calc.overtime.toFixed(1)} hours above the roster this period. Check the hours before approving.</p>
                 </li>
               )}
               {queue.length === 0 && ts.calc.overtime <= 0.05 && <li className="py-3.5 text-[11px] text-subtle">Nothing to review. The punches match the roster.</li>}
@@ -259,7 +250,7 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
                       {a.actor ?? "System"} {activityLabel[a.action] ?? a.action}
                     </span>
                     <span className="block text-[11px] text-subtle">
-                      {shortDate(a.createdAt)}, {fmtTime(a.createdAt)}
+                      {fmtShortDate(a.createdAt)}, {fmtTime(a.createdAt)}
                       {typeof a.meta?.reason === "string" && " · Reason recorded"}
                     </span>
                   </span>
@@ -272,40 +263,32 @@ export default async function TimesheetDetailPage({ params, searchParams }: Page
       </div>
 
       {editable && (str("punch") === "new" || editPunch) && (
-        <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={editPunch ? "Edit punch" : "Add punch"}>
-          <Link href={base} scroll={false} className="absolute inset-0 bg-ink/30" aria-label="Close" />
-          <aside className="relative flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-2xl">
-            <div className="mb-1 flex items-center">
-              <h2 className="text-lg font-semibold">{editPunch ? "Edit punch" : "Add punch"}</h2>
-              <span className="flex-1" />
-              <Link href={base} scroll={false} aria-label="Close" className="rounded-md p-1.5 text-subtle hover:bg-canvas">
-                <X className="size-5" />
-              </Link>
+        <Drawer title={editPunch ? "Edit punch" : "Add punch"} subtitle={`${name} · ${ts.period.label}`} close={base}>
+          {editPunch && (
+            <div className="mb-5 rounded-lg border border-line bg-canvas px-4 py-3 text-xs">
+              <p className="text-[11px] text-subtle">Original evidence</p>
+              <p className="mt-0.5 font-medium text-ink">
+                {fmtDay(ymdIn(editPunch.punchedAt))}, {fmtHm(editPunch.punchedAt)} · {punchTypeLabel[editPunch.type] ?? "Punch"}
+              </p>
+              <p className="text-[11px] text-subtle">{evidence(editPunch)}</p>
             </div>
-            <p className="mb-5 text-xs text-subtle">
-              {name} · {ts.period.label}
-            </p>
-            {editPunch && (
-              <div className="mb-5 rounded-lg border border-line bg-canvas px-4 py-3 text-xs">
-                <p className="text-[11px] text-subtle">Original evidence</p>
-                <p className="mt-0.5 font-medium text-ink">
-                  {dayTitle(ymdIn(editPunch.punchedAt))}, {hhmm(editPunch.punchedAt)} · {punchTypeLabel[editPunch.type] ?? "Punch"}
-                </p>
-                <p className="text-[11px] text-subtle">{evidence(editPunch)}</p>
-              </div>
-            )}
-            <PunchForm
-              employeeId={e.id}
-              period={period}
-              days={periodDays.map((d) => ({ value: d, label: dayTitle(d) }))}
-              initial={
-                editPunch
-                  ? { punchId: editPunch.id, type: ["in", "out", "break_start", "break_end"].includes(editPunch.type) ? editPunch.type : "in", day: ymdIn(editPunch.punchedAt), time: hhmm(editPunch.punchedAt) }
-                  : newPunchDefaults(str("type"), str("day"), periodDays, period, ts.shifts)
-              }
-            />
-          </aside>
-        </div>
+          )}
+          <PunchForm
+            employeeId={e.id}
+            period={period}
+            days={periodDays.map((d) => ({ value: d, label: fmtDay(d) }))}
+            initial={
+              editPunch
+                ? {
+                    punchId: editPunch.id,
+                    type: ["in", "out", "break_start", "break_end"].includes(editPunch.type) ? editPunch.type : "in",
+                    day: ymdIn(editPunch.punchedAt),
+                    time: fmtHm(editPunch.punchedAt),
+                  }
+                : newPunchDefaults(str("type"), str("day"), periodDays, period, ts.shifts)
+            }
+          />
+        </Drawer>
       )}
     </>
   );
@@ -318,7 +301,7 @@ function newPunchDefaults(type: string | undefined, day: string | undefined, per
   const t = type && ["in", "out", "break_start", "break_end"].includes(type) ? type : "out";
   const d = day && periodDays.includes(day) ? day : (periodDays.at(-1) ?? period);
   const shift = shifts.find((s) => ymdIn(s.startsAt) === d);
-  return { type: t, day: d, time: shift ? hhmm(t === "in" ? shift.startsAt : shift.endsAt) : t === "in" ? "08:00" : "17:00" };
+  return { type: t, day: d, time: shift ? fmtHm(t === "in" ? shift.startsAt : shift.endsAt) : t === "in" ? "08:00" : "17:00" };
 }
 
 function punchIcon(p: TimelinePunch): LucideIcon {
@@ -352,10 +335,32 @@ function PunchBadge({ p, flagged }: { p: TimelinePunch; flagged: boolean }) {
   return <Badge tone="success">Verified</Badge>;
 }
 
-function DaySummary({ leave, calc, hasPunches, past, q, ymd, editable }: { leave?: { type: string; partDay: boolean; hours: string }; calc?: { worked: number; ordinary: number; overtime: number; missingOut: boolean; inProgress: boolean; autoBreak: boolean; rostered: number }; hasPunches: boolean; past: boolean; q: (x?: Record<string, string>) => string; ymd: string; editable: boolean }) {
+function DaySummary({
+  leave,
+  calc,
+  hasPunches,
+  past,
+  q,
+  ymd,
+  editable,
+}: {
+  leave?: { type: string; partDay: boolean; hours: string };
+  calc?: { worked: number; ordinary: number; overtime: number; missingOut: boolean; inProgress: boolean; autoBreak: boolean; rostered: number };
+  hasPunches: boolean;
+  past: boolean;
+  q: (x?: Record<string, string>) => string;
+  ymd: string;
+  editable: boolean;
+}) {
   if (calc?.missingOut) return <span className="font-medium text-warning">Missing clock-out</span>;
   if (calc?.inProgress) return <span className="font-medium text-primary">On shift now</span>;
-  if (leave && !hasPunches) return <span className="font-medium text-primary">{leave.type}{leave.partDay ? ` · ${Number(leave.hours)} h` : ""}</span>;
+  if (leave && !hasPunches)
+    return (
+      <span className="font-medium text-primary">
+        {leave.type}
+        {leave.partDay ? ` · ${Number(leave.hours)} h` : ""}
+      </span>
+    );
   if (!hasPunches)
     return past ? (
       editable ? (
@@ -395,12 +400,24 @@ function reviewItem(x: TsException, ctx: { q: (x?: Record<string, string>) => st
     ) : null;
   switch (x.kind) {
     case "missing_out":
-      return { title: "Missing clock-out", detail: `Clocked in ${dayTitle(x.day)} with no clock-out, so the day counts no hours yet.`, action: link(ctx.q({ punch: "new", type: "out", day: x.day }), "Add clock-out") };
+      return {
+        title: "Missing clock-out",
+        detail: `Clocked in ${fmtDay(x.day)} with no clock-out, so the day counts no hours yet.`,
+        action: link(ctx.q({ punch: "new", type: "out", day: x.day }), "Add clock-out"),
+      };
     case "missing_in":
-      return { title: "Missing clock-in", detail: `A clock-out on ${dayTitle(x.day)} has no matching clock-in.`, action: link(ctx.q({ punch: "new", type: "in", day: x.day }), "Add clock-in") };
+      return { title: "Missing clock-in", detail: `A clock-out on ${fmtDay(x.day)} has no matching clock-in.`, action: link(ctx.q({ punch: "new", type: "in", day: x.day }), "Add clock-in") };
     case "weak_verification":
-      return { title: "Weak verification", detail: `${x.punchIds.length} punch${x.punchIds.length === 1 ? "" : "es"} used a card or password, which doesn't prove who punched. Confirm with the supervisor.`, action: confirm("weak_verification", "Confirm punches") };
+      return {
+        title: "Weak verification",
+        detail: `${x.punchIds.length} punch${x.punchIds.length === 1 ? "" : "es"} used a card or password, which doesn't prove who punched. Confirm with the supervisor.`,
+        action: confirm("weak_verification", "Confirm punches"),
+      };
     case "outside_site":
-      return { title: "Clocked in off site", detail: `${x.punchIds.length} mobile punch${x.punchIds.length === 1 ? " was" : "es were"} outside the site boundary.`, action: confirm("outside_site", "Confirm location") };
+      return {
+        title: "Clocked in off site",
+        detail: `${x.punchIds.length} mobile punch${x.punchIds.length === 1 ? " was" : "es were"} outside the site boundary.`,
+        action: confirm("outside_site", "Confirm location"),
+      };
   }
 }

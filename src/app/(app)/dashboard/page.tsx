@@ -2,8 +2,8 @@ import { CalendarDays, Clock3, Cpu, Download, TriangleAlert, Users } from "lucid
 import Link from "next/link";
 import { buttonClass, Dot, PageHeader } from "@/components/ui";
 import { fmtAgo } from "@/lib/format";
-import { requireRole } from "@/lib/session";
-import { getOverview } from "@/lib/workforce";
+import { requireRole } from "@/lib/auth/session";
+import { getOverview } from "@/lib/attendance/workforce";
 import { fmtHours, fmtMoney, InsightsCard, KpiCard, LabourChart, type Metric, SitesCard, TerminalAlert, TodayShifts } from "./widgets";
 
 export const metadata = { title: "Dashboard" };
@@ -22,7 +22,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   };
   const offline = o.terminals.filter((t) => t.health === "offline" && (!siteId || t.siteId === siteId));
   const online = o.terminals.filter((t) => t.health === "online").length;
-  const lastSeen = o.terminals.map((t) => t.lastSeenAt).filter(Boolean).sort((a, b) => b!.getTime() - a!.getTime())[0] ?? null;
+  const lastSeen =
+    o.terminals
+      .map((t) => t.lastSeenAt)
+      .filter(Boolean)
+      .sort((a, b) => b!.getTime() - a!.getTime())[0] ?? null;
   const onPace = o.trendPct === null || o.trendPct <= 5;
   const newToday = o.newExceptionsToday;
 

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { buttonClass } from "@/components/ui";
+import { buttonClass, fieldClass, FormMessage } from "@/components/ui";
 import { type LeaveFormState, requestLeave } from "../actions";
+import { addDays, isWeekend } from "@/lib/dates";
 
-const field = "h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15";
 const STANDARD_DAY_H = 7.6;
 
 export type LeaveFormProps = {
@@ -15,12 +15,6 @@ export type LeaveFormProps = {
   /** Published shifts as local date + paid hours, for the clash warning and the hours estimate. */
   shifts: { day: string; hours: number; label: string }[];
 };
-
-function addDays(ymd: string, n: number) {
-  const d = new Date(`${ymd}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
 
 /** EW8: the estimate here mirrors the server rule (rostered hours, else 7.6 h on weekdays); the server has the final say. */
 export function LeaveForm({ today, minDate, types, shifts }: LeaveFormProps) {
@@ -39,7 +33,7 @@ export function LeaveForm({ today, minDate, types, shifts }: LeaveFormProps) {
     for (let d = start, n = 0; d <= end && n < 366; d = addDays(d, 1), n++) {
       const onDay = shifts.filter((s) => s.day === d);
       clashes.push(...onDay.map((s) => s.label));
-      hours += onDay.length ? onDay.reduce((x, s) => x + s.hours, 0) : [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay()) ? 0 : STANDARD_DAY_H;
+      hours += onDay.length ? onDay.reduce((x, s) => x + s.hours, 0) : isWeekend(d) ? 0 : STANDARD_DAY_H;
     }
     if (partDay && start === end) hours = Math.min(Number(partHours) || 0, hours || STANDARD_DAY_H);
   }
@@ -49,7 +43,7 @@ export function LeaveForm({ today, minDate, types, shifts }: LeaveFormProps) {
     <form action={action} className="grid gap-4">
       <label className="grid gap-1.5 text-xs text-ink">
         Leave type
-        <select name="leaveTypeId" value={typeId} onChange={(e) => setTypeId(e.target.value)} className={field}>
+        <select name="leaveTypeId" value={typeId} onChange={(e) => setTypeId(e.target.value)} className={fieldClass}>
           {types.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
@@ -70,12 +64,12 @@ export function LeaveForm({ today, minDate, types, shifts }: LeaveFormProps) {
               if (e.target.value > end) setEnd(e.target.value);
             }}
             required
-            className={field}
+            className={fieldClass}
           />
         </label>
         <label className="grid gap-1.5 text-xs text-ink">
           End date
-          <input type="date" name="endDate" min={start || minDate} value={end} onChange={(e) => setEnd(e.target.value)} required className={field} />
+          <input type="date" name="endDate" min={start || minDate} value={end} onChange={(e) => setEnd(e.target.value)} required className={fieldClass} />
         </label>
       </div>
       {start === end && (
@@ -86,14 +80,14 @@ export function LeaveForm({ today, minDate, types, shifts }: LeaveFormProps) {
           {partDay && (
             <label className="flex items-center gap-2 text-xs text-ink">
               Hours
-              <input type="number" name="partHours" min={0.5} max={12} step={0.5} value={partHours} onChange={(e) => setPartHours(e.target.value)} className={`${field} w-24`} />
+              <input type="number" name="partHours" min={0.5} max={12} step={0.5} value={partHours} onChange={(e) => setPartHours(e.target.value)} className={`${fieldClass} w-24`} />
             </label>
           )}
         </div>
       )}
       <label className="grid gap-1.5 text-xs text-ink">
         Reason (optional)
-        <input name="note" maxLength={300} placeholder="e.g. Family commitment" className={field} />
+        <input name="note" maxLength={300} placeholder="e.g. Family commitment" className={fieldClass} />
       </label>
 
       <div className="rounded-lg border border-line px-4 py-3.5 text-xs">
@@ -121,11 +115,7 @@ export function LeaveForm({ today, minDate, types, shifts }: LeaveFormProps) {
         <p className="mt-2 text-subtle">Your manager checks the request and any roster impact before approving.</p>
       </div>
 
-      {state.error && (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2.5 text-xs text-danger">
-          {state.error}
-        </p>
-      )}
+      {state.error && <FormMessage tone="error">{state.error}</FormMessage>}
       <div className="flex gap-3">
         <button type="submit" disabled={pending || !valid} className={buttonClass.primary}>
           {pending ? "Sending…" : "Submit leave request"}

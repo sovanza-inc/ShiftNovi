@@ -1,5 +1,5 @@
 import { ComingSoon, PageHeader } from "@/components/ui";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Billing" };
 

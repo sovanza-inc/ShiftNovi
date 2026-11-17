@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, tenants } from "@/db/schema";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { locationSettings } from "@/lib/settings";
 
 export type FormState = { error?: string; ok?: string };
@@ -40,7 +40,10 @@ export async function publishNotice(_prev: FormState, form: FormData): Promise<F
     const [t] = await tx.select({ s: tenants.locationSettings }).from(tenants).where(eq(tenants.id, active.tenantId));
     const current = locationSettings(t.s);
     version = current.noticeVersion + 1;
-    await tx.update(tenants).set({ locationSettings: { ...t.s, noticeText: text, noticeVersion: version } }).where(eq(tenants.id, active.tenantId));
+    await tx
+      .update(tenants)
+      .set({ locationSettings: { ...t.s, noticeText: text, noticeVersion: version } })
+      .where(eq(tenants.id, active.tenantId));
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "notice.location_publish", entity: "tenant", entityId: active.tenantId, meta: { version } });
   });
   revalidatePath("/privacy", "layout");

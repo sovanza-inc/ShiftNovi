@@ -1,20 +1,17 @@
 import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
-import { CircleCheck, CircleHelp, Hand, Users } from "lucide-react";
-import Link from "next/link";
-import { Badge, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
+import { CircleHelp, Hand } from "lucide-react";
+import { Badge, buttonClass, Card, cn, EmptyState, InfoCard, Notice, NotLinked, PageHeader, PillTabs } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { shiftClaims, shifts, sites, teams } from "@/db/schema";
-import { myEmployee } from "@/lib/employee";
-import { fmtTime } from "@/lib/format";
-import { addDays } from "@/lib/leave-calc";
+import { myEmployee } from "@/lib/people/employee";
+import { fmtDayOf, fmtTime } from "@/lib/format";
 import { leaveBetween } from "@/lib/leave";
-import { ymdIn } from "@/lib/roster";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { claimShift, withdrawClaim } from "./actions";
+import { addDays, ymdIn } from "@/lib/dates";
 
 export const metadata = { title: "Open shifts" };
 
-const dayLabel = (d: Date) => new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "Australia/Sydney" }).format(d);
 const errors: Record<string, string> = {
   gone: "That shift has already been filled or removed.",
   clash: "You already have a shift that overlaps that one.",
@@ -59,11 +56,7 @@ export default async function OpenShiftsPage({ searchParams }: PageProps<"/me/op
     return { open, mine, claims, leave };
   });
   if (!data) {
-    return (
-      <Card>
-        <EmptyState icon={<Users className="size-5" />} title="Your employee profile isn't linked yet" detail="Ask your manager to link your login to your employee record." />
-      </Card>
-    );
+    return <NotLinked />;
   }
   const claimed = new Map(data.claims.filter((c) => c.c.status === "pending").map((c) => [c.c.shiftId, c.c.id]));
   const blocker = (s: { startsAt: Date; endsAt: Date }) => {
@@ -73,29 +66,18 @@ export default async function OpenShiftsPage({ searchParams }: PageProps<"/me/op
     return null;
   };
   const pendingCount = data.claims.filter((c) => c.c.status === "pending").length;
-  const tabLink = (key: string, label: string) => (
-    <Link href={key === "available" ? "/me/open-shifts" : "/me/open-shifts?tab=claims"} className={cn("rounded-md border px-3 py-1.5", tab === key ? "border-pale bg-pale font-medium text-navy" : "border-line bg-white text-ink hover:bg-canvas")}>
-      {label}
-    </Link>
-  );
-
   return (
     <>
       <PageHeader title="Open shifts" meta="Available shifts at your site. Claim one and your manager confirms it." />
-      {sp.claimed === "1" && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">
-          <CircleCheck className="size-4" /> Claim sent. The shift appears on your roster once your manager approves it.
-        </div>
-      )}
-      {typeof sp.error === "string" && errors[sp.error] && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-4 py-2.5 text-xs text-danger">
-          {errors[sp.error]}
-        </p>
-      )}
-      <nav className="mb-4 flex gap-2 text-xs">
-        {tabLink("available", `Available ${data.open.length}`)}
-        {tabLink("claims", `My claims${pendingCount ? ` ${pendingCount}` : ""}`)}
-      </nav>
+      {sp.claimed === "1" && <Notice>Claim sent. The shift appears on your roster once your manager approves it.</Notice>}
+      {typeof sp.error === "string" && errors[sp.error] && <Notice tone="danger">{errors[sp.error]}</Notice>}
+      <PillTabs
+        label="Open shifts"
+        items={[
+          { href: "/me/open-shifts", label: "Available", active: tab === "available", count: data.open.length },
+          { href: "/me/open-shifts?tab=claims", label: "My claims", active: tab === "claims", count: pendingCount },
+        ]}
+      />
 
       <Card className="overflow-hidden">
         {tab === "available" ? (
@@ -120,7 +102,7 @@ export default async function OpenShiftsPage({ searchParams }: PageProps<"/me/op
                     const claimId = claimed.get(s.id);
                     return (
                       <tr key={s.id} className="border-b border-line-soft">
-                        <td className="h-12 px-4 text-[13px] font-medium text-ink">{dayLabel(s.startsAt)}</td>
+                        <td className="h-12 px-4 text-[13px] font-medium text-ink">{fmtDayOf(s.startsAt)}</td>
                         <td className="px-3 text-[13px] text-ink">
                           {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
                           {s.role && <span className="ml-2 text-[11px] text-subtle">{s.role}</span>}
@@ -165,7 +147,7 @@ export default async function OpenShiftsPage({ searchParams }: PageProps<"/me/op
               <tbody>
                 {data.claims.map(({ c, startsAt, endsAt, site }) => (
                   <tr key={c.id} className="border-b border-line-soft">
-                    <td className="h-12 px-4 text-[13px] font-medium text-ink">{dayLabel(startsAt)}</td>
+                    <td className="h-12 px-4 text-[13px] font-medium text-ink">{fmtDayOf(startsAt)}</td>
                     <td className="px-3 text-[13px] text-ink">
                       {fmtTime(startsAt)}–{fmtTime(endsAt)}
                     </td>
@@ -187,12 +169,9 @@ export default async function OpenShiftsPage({ searchParams }: PageProps<"/me/op
           </div>
         )}
       </Card>
-      <Card className="mt-4 p-5">
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <CircleHelp className="size-4" /> Changes are managed by your manager
-        </p>
-        <p className="mt-1.5 text-xs text-subtle">Claiming isn’t a booking until your manager approves it. Shift swaps aren’t available yet.</p>
-      </Card>
+      <InfoCard icon={<CircleHelp className="size-4" />} title="Changes are managed by your manager" className="mt-4">
+        Claiming isn’t a booking until your manager approves it. Shift swaps aren’t available yet.
+      </InfoCard>
     </>
   );
 }

@@ -1,15 +1,13 @@
 import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import { CircleHelp } from "lucide-react";
 import Link from "next/link";
-import { ActionForm } from "@/components/action-form";
-import { Drawer } from "@/components/drawer";
-import { Avatar, Badge, buttonClass, Card, cn, PageHeader } from "@/components/ui";
+import { ActionForm, Avatar, Badge, buttonClass, Card, cn, Drawer, fieldClass, InfoCard, Notice, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
 import { invites, memberships, users } from "@/db/schema";
 import { fmtAgo } from "@/lib/format";
-import { requireRole } from "@/lib/session";
+import { requireRole } from "@/lib/auth/session";
 import { inviteUser, revokeInvite, updateMember } from "../actions";
-import { field, SettingsTabs } from "../tabs";
+import { SettingsTabs } from "../tabs";
 
 export const metadata = { title: "Users & roles" };
 
@@ -49,12 +47,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
         }
       />
       <SettingsTabs current="/settings/users" role={active.role} />
-      {sp.saved === "1" && <div className="mb-4 rounded-lg border border-success/20 bg-success-soft px-4 py-2.5 text-xs text-success">Access updated.</div>}
-      {typeof sp.error === "string" && errors[sp.error] && (
-        <p role="alert" className="mb-4 rounded-lg bg-danger-soft px-4 py-2.5 text-xs text-danger">
-          {errors[sp.error]}
-        </p>
-      )}
+      {sp.saved === "1" && <Notice>Access updated.</Notice>}
+      {typeof sp.error === "string" && errors[sp.error] && <Notice tone="danger">{errors[sp.error]}</Notice>}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -129,28 +123,25 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
           {pending.length ? ` · ${pending.length} pending invite${pending.length === 1 ? "" : "s"}` : ""}
         </div>
       </Card>
-      <Card className="mt-4 p-5">
-        <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <CircleHelp className="size-4" /> Access is scoped by role
-        </p>
-        <p className="mt-1.5 text-xs text-subtle">Admins manage workspace settings. Managers run rosters, timesheets and leave. Employees see their own records. Limiting a manager to specific sites or teams is planned.</p>
-      </Card>
+      <InfoCard icon={<CircleHelp className="size-4" />} title="Access is scoped by role" className="mt-4">
+        Admins manage workspace settings. Managers run rosters, timesheets and leave. Employees see their own records. Limiting a manager to specific sites or teams is planned.
+      </InfoCard>
 
       {sp.invite === "1" && (
         <Drawer title="Invite user" close="/settings/users">
           <ActionForm action={inviteUser} submit="Create invite">
             <label className="grid gap-1.5 text-xs text-ink">
               Name
-              <input name="name" required className={field} />
+              <input name="name" required className={fieldClass} />
             </label>
             <label className="grid gap-1.5 text-xs text-ink">
               Email
-              <input name="email" type="email" required className={field} />
+              <input name="email" type="email" required className={fieldClass} />
               <span className="text-[11px] text-subtle">If an employee has this email, their login is linked to their employee record.</span>
             </label>
             <label className="grid gap-1.5 text-xs text-ink">
               Role
-              <select name="role" defaultValue="employee" className={field}>
+              <select name="role" defaultValue="employee" className={fieldClass}>
                 <option value="employee">Employee: own roster, clock in, leave</option>
                 <option value="manager">Manager: rosters, timesheets, leave approvals</option>
                 <option value="admin">Admin: everything, including settings and billing</option>
@@ -172,7 +163,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
           <form action={updateMember.bind(null, editing.id)} className="grid gap-4">
             <label className="grid gap-1.5 text-xs text-ink">
               Role
-              <select name="role" defaultValue={editing.role} className={field}>
+              <select name="role" defaultValue={editing.role} className={fieldClass}>
                 <option value="employee">Employee</option>
                 <option value="manager">Manager</option>
                 <option value="admin">Admin</option>
@@ -191,4 +182,3 @@ export default async function UsersPage({ searchParams }: PageProps<"/settings/u
     </>
   );
 }
-

@@ -7,8 +7,8 @@ import { z } from "zod";
 import { signIn } from "@/auth";
 import { asSystem } from "@/db";
 import { auditLog, employees, invites, memberships, users } from "@/db/schema";
-import { findInvite } from "@/lib/invites";
-import { HOME_COOKIE } from "@/lib/home-cookie";
+import { findInvite } from "@/lib/auth/invites";
+import { HOME_COOKIE } from "@/lib/auth/home-cookie";
 
 export type AcceptState = { error?: string };
 
@@ -29,16 +29,24 @@ export async function acceptInvite(token: string, _prev: AcceptState, form: Form
     if (user) {
       if (!user.passwordHash || !(await bcrypt.compare(v.password, user.passwordHash))) return "That password doesn't match your existing ShiftNovi login.";
     } else {
-      [user] = await tx.insert(users).values({ email: invite.email, name: v.name, passwordHash: await bcrypt.hash(v.password, 10) }).returning();
+      [user] = await tx
+        .insert(users)
+        .values({ email: invite.email, name: v.name, passwordHash: await bcrypt.hash(v.password, 10) })
+        .returning();
     }
     await tx.insert(memberships).values({ tenantId: invite.tenantId, userId: user.id, role: invite.role }).onConflictDoNothing();
     // Link the login to the matching employee record so they see their own roster and timesheets.
     const [emp] = invite.employeeId
       ? await tx.select().from(employees).where(eq(employees.id, invite.employeeId))
-      : await tx.select().from(employees).where(and(eq(employees.tenantId, invite.tenantId), eq(employees.email, invite.email), isNull(employees.userId)));
+      : await tx
+          .select()
+          .from(employees)
+          .where(and(eq(employees.tenantId, invite.tenantId), eq(employees.email, invite.email), isNull(employees.userId)));
     if (emp && !emp.userId) await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, emp.id));
     await tx.update(invites).set({ acceptedAt: new Date() }).where(eq(invites.id, invite.id));
-    await tx.insert(auditLog).values({ tenantId: invite.tenantId, actorUserId: user.id, action: "user.invite_accept", entity: "user", entityId: user.id, meta: { role: invite.role, linkedEmployee: !!emp } });
+    await tx
+      .insert(auditLog)
+      .values({ tenantId: invite.tenantId, actorUserId: user.id, action: "user.invite_accept", entity: "user", entityId: user.id, meta: { role: invite.role, linkedEmployee: !!emp } });
     return null;
   });
   if (error) return { error };

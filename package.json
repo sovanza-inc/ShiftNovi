@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start --port 3100",
     "lint": "eslint",
+    "format": "prettier --write src scripts",
+    "format:check": "prettier --check src scripts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
@@ -15,6 +17,7 @@
     "test": "vitest run",
     "zk:sim": "tsx scripts/zk-sim.ts",
     "purge:locations": "tsx scripts/purge-locations.ts",
+    "e2e": "tsx scripts/e2e/run.ts",
     "shots": "tsx scripts/shots.ts"
   },
   "dependencies": {
@@ -43,6 +46,8 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
     "puppeteer-core": "^25.17.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
