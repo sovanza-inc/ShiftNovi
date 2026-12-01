@@ -5,10 +5,11 @@ import { cn } from "@/components/ui";
  * Approved ShiftNovi logo, exported from Figma ("ShiftNovi / Approved asset / *").
  * Sized by height only; self-start + object-contain stop flex parents from stretching it.
  */
-export function Logo({ reversed = false, className }: { reversed?: boolean; className?: string }) {
+export function Logo({ reversed = false, white = false, className }: { reversed?: boolean; white?: boolean; className?: string }) {
   return (
     <Image
-      src={reversed ? "/brand/logo-reversed.png" : "/brand/logo-primary.png"}
+      // white: all-white version for the bright-blue sign-in panel (made from the reversed logo's shape).
+      src={white ? "/brand/logo-white.png" : reversed ? "/brand/logo-reversed.png" : "/brand/logo-primary.png"}
       alt="ShiftNovi"
       width={705}
       height={207}

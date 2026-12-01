@@ -23,6 +23,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip sign-in pages, auth API, terminal endpoints (/iclock) and static assets.
-  matcher: ["/((?!login|invite|api/auth|iclock|_next/static|_next/image|brand|avatars|favicon.ico).*)"],
+  // Skip sign-in and sign-up pages (sign-up checks the session itself), auth API, terminal endpoints (/iclock) and static assets.
+  matcher: ["/((?!login|signup|invite|api/auth|iclock|_next/static|_next/image|brand|avatars|favicon.ico).*)"],
 };

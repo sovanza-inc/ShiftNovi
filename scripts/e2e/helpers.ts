@@ -39,7 +39,18 @@ export async function session(browser: Browser, email: string, opts: { password?
   await page.type('input[name="email"]', email);
   await page.type('input[name="password"]', opts.password ?? PASSWORD);
   await Promise.all([page.waitForNavigation({ waitUntil: "load", timeout: 120_000 }), page.click('button[type="submit"]')]);
+  if (page.url().includes("/login/verify")) await verifySignIn(page);
   return page;
+}
+
+/** Admins confirm sign-in with a code. In development the code is shown on the page (email/SMS aren't connected). */
+export async function verifySignIn(page: Page, method: "sms" | "email" = "email") {
+  await page.waitForSelector(`input[name="method"][value="${method}"]`, { timeout: 120_000 });
+  await page.click(`input[name="method"][value="${method}"]`);
+  await Promise.all([page.waitForNavigation({ waitUntil: "load", timeout: 120_000 }), page.click('button[type="submit"]')]);
+  const code = await (await page.waitForSelector('[data-testid="dev-code"]', { timeout: 120_000 }))!.evaluate((el) => el.textContent ?? "");
+  await page.type('input[name="code"]', code);
+  await Promise.all([page.waitForNavigation({ waitUntil: "load", timeout: 120_000 }), page.click('form button[type="submit"]')]);
 }
 
 /** Numbered full-page screenshots, e.g. shots/lv_3_roster_after.png. */

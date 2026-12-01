@@ -25,6 +25,12 @@
   --color-faint: #8d9cb0;
   --color-table-head: #f7f9fb;
 
+  /* Sign-in, verification and sign-up (lead feedback Dec 2026: bright-blue palette) */
+  --color-auth-from: #1aa9ff;
+  --color-auth-to: #0b84ec;
+  --color-auth-button: #0e9af0;
+  --color-auth-button-hover: #0a86dd;
+
   /* Navy sidebar (Figma "V3 / Sidebar") */
   --color-side-card: #123e7c;
   --color-side-active: #164884;

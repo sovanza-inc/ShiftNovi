@@ -41,7 +41,7 @@ export const getContext = cache(async () => {
 /** Require a workspace role. Admins can do everything managers can. */
 export async function requireRole(...roles: Role[]) {
   const ctx = await getContext();
-  if (!ctx.active) redirect(ctx.user.isSuperAdmin ? "/platform" : "/no-access");
+  if (!ctx.active) redirect(ctx.user.isSuperAdmin ? "/platform" : "/signup/plan");
   const allowed = roles.includes(ctx.active.role) || (ctx.active.role === "admin" && roles.includes("manager"));
   if (!allowed) redirect(homeFor(ctx.active.role));
   return { ...ctx, active: ctx.active };

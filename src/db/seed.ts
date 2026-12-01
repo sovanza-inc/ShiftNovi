@@ -8,6 +8,7 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as s from "./schema";
+import { gstOn, quote } from "../lib/billing/plans";
 import { startOfToday, zonedToUtc } from "../lib/dates";
 
 const DEV_PASSWORD = "ShiftNovi!2026";
@@ -73,14 +74,25 @@ async function main() {
     const hash = await bcrypt.hash(DEV_PASSWORD, 10);
     const [tenant] = await tx
       .insert(s.tenants)
-      .values({ name: "Acme Cleaning Pty Ltd", slug: "acme-cleaning", planCode: "zkteco", payrollAddon: true, payPeriodStart: PERIOD_ANCHOR, payPeriodDays: 14, abn: "12345678901" })
+      .values({
+        name: "Acme Cleaning Pty Ltd",
+        slug: "acme-cleaning",
+        planCode: "zkteco",
+        payrollAddon: true,
+        payPeriodStart: PERIOD_ANCHOR,
+        payPeriodDays: 14,
+        abn: "51824753556",
+        address: "12 Park Street, Sydney NSW 2000",
+        // The demo workspace is already set up, so its Set Up Guide is closed.
+        setupGuide: { dismissed: true },
+      })
       .returning();
 
     const [, asad, priya, sarah] = await tx
       .insert(s.users)
       .values([
         { email: "owner@shiftnovi.dev", name: "Platform Owner", passwordHash: hash, isSuperAdmin: true },
-        { email: "asad@acmecleaning.com.au", name: "Asad Khan", passwordHash: hash },
+        { email: "asad@acmecleaning.com.au", name: "Asad Khan", passwordHash: hash, phone: "+61412000111" },
         { email: "priya@acmecleaning.com.au", name: "Priya Shah", passwordHash: hash, photoUrl: "/avatars/priya.png" },
         { email: "sarah.nguyen@acmecleaning.com.au", name: "Sarah Nguyen", passwordHash: hash },
       ])
@@ -91,6 +103,31 @@ async function main() {
       { tenantId: tenant.id, userId: priya.id, role: "manager" },
       { tenantId: tenant.id, userId: sarah.id, role: "employee" },
     ]);
+
+    // Billing: an annual ZKTeco + Mobile subscription paid a month ago, with its tax invoice.
+    const order = { plan: "zkteco" as const, cycle: "annual" as const, people: 25, payroll: true, device: "facedepot_4a" as const, devices: 2 };
+    const paidAt = new Date(now.getTime() - 30 * 86400_000);
+    const renews = new Date(paidAt.getTime() + 365 * 86400_000);
+    await tx
+      .insert(s.subscriptions)
+      .values({ tenantId: tenant.id, planCode: "zkteco", cycle: "annual", seats: 25, payrollAddon: true, deviceModel: "facedepot_4a", devices: 2, status: "active", currentPeriodEnd: renews });
+    const q = quote(order);
+    const subtotal = q.lines.reduce((t, l) => t + l.amountCents, 0) - q.discountCents;
+    await tx.insert(s.invoices).values({
+      tenantId: tenant.id,
+      number: "SN-000999",
+      status: "paid",
+      issuedAt: paidAt,
+      paidAt,
+      periodStart: sydneyDate(paidAt),
+      periodEnd: sydneyDate(new Date(renews.getTime() - 86400_000)),
+      lines: q.lines.map(({ description, quantity, unitCents, amountCents }) => ({ description, quantity, unitCents, amountCents })),
+      discountCents: q.discountCents,
+      subtotalCents: subtotal,
+      gstCents: gstOn(subtotal),
+      totalCents: subtotal + gstOn(subtotal),
+      billTo: { name: "Acme Cleaning Pty Ltd", email: "asad@acmecleaning.com.au", abn: "51824753556", address: "12 Park Street, Sydney NSW 2000" },
+    });
 
     const [hq, parramatta, adelaide] = await tx
       .insert(s.sites)

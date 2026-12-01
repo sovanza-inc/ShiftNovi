@@ -5,7 +5,7 @@ import { AppFrame } from "@/components/shell/app-frame";
 import { ShellFallback } from "@/components/shell/shell-fallback";
 import { UserFooter } from "@/components/shell/user-footer";
 import { sequential, withTenant } from "@/db";
-import { employees, sites, tenants, users } from "@/db/schema";
+import { employees, sites, subscriptions, tenants, users } from "@/db/schema";
 import { accountMenu, employeeNav, planOf, staffNav } from "@/lib/nav";
 import { unreadCount } from "@/lib/notifications";
 import { getContext } from "@/lib/auth/session";
@@ -30,7 +30,8 @@ const roleTitle = { admin: "Workspace admin", manager: "Workspace manager", empl
 // Reads the session, so it lives inside the Suspense boundary (Cache Components).
 async function Shell({ children }: { children: React.ReactNode }) {
   const { user, active } = await getContext();
-  if (!active) redirect(user.isSuperAdmin ? "/platform" : "/no-access");
+  // No workspace yet: a sign-up that hasn't chosen a plan.
+  if (!active) redirect(user.isSuperAdmin ? "/platform" : "/signup/plan");
 
   const isStaff = active.role !== "employee";
 
@@ -55,16 +56,19 @@ async function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const [overview, [unread, [t], [u]]] = await Promise.all([
+  const [overview, [unread, [t], [u], [sub]]] = await Promise.all([
     getOverview(active.tenantId),
     withTenant(active.tenantId, (tx) =>
       sequential([
         unreadCount(tx, user.id),
         tx.select({ planCode: tenants.planCode }).from(tenants).where(eq(tenants.id, active.tenantId)),
         tx.select({ hiddenNav: users.hiddenNav }).from(users).where(eq(users.id, user.id)),
+        tx.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.tenantId, active.tenantId)),
       ]),
     ),
   ]);
+  // Checkout not finished: the workspace opens once the first payment is made.
+  if (sub?.status === "pending_payment") redirect(active.role === "admin" ? "/signup/payment" : "/no-access");
   return (
     <AppFrame
       sidebar={{

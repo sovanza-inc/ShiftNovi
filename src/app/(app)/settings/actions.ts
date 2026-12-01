@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { isValidAbn } from "@/lib/abn";
 import { withTenant } from "@/db";
 import { auditLog, employees, invites, leaveTypes, memberships, payPeriodLocks, tenants, users } from "@/db/schema";
 import { sha256 } from "@/lib/auth/invites";
@@ -24,7 +25,8 @@ export async function saveOrganisation(_prev: FormState, form: FormData): Promis
         .string()
         .trim()
         .transform((s) => s.replace(/\s/g, ""))
-        .refine((s) => s === "" || /^\d{11}$/.test(s), "An ABN has 11 digits."),
+        .refine((s) => s === "" || /^\d{11}$/.test(s), "An ABN has 11 digits.")
+        .refine((s) => s === "" || isValidAbn(s), "That ABN isn't valid. Check the number."),
       payPeriodDays: z.coerce.number().refine((n) => n === 7 || n === 14, "Choose weekly or fortnightly."),
       payPeriodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the first day of a pay period."),
     })

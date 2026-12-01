@@ -2,15 +2,22 @@ import { CalendarDays, Clock3, Cpu, Download, TriangleAlert, Users } from "lucid
 import Link from "next/link";
 import { buttonClass, Dot, PageHeader } from "@/components/ui";
 import { fmtAgo } from "@/lib/format";
+import { withTenant } from "@/db";
 import { requireRole } from "@/lib/auth/session";
+import { loadSetupGuide } from "@/lib/setup-guide";
+import { SetupGuide } from "./setup-guide";
 import { getOverview } from "@/lib/attendance/workforce";
 import { fmtHours, fmtMoney, InsightsCard, KpiCard, LabourChart, type Metric, SitesCard, TerminalAlert, TodayShifts } from "./widgets";
 
 export const metadata = { title: "Dashboard" };
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
-  const { active } = await requireRole("manager");
+  const { active, user } = await requireRole("manager");
   const sp = await searchParams;
+  // Admins see the Set Up Guide until every step is done or skipped and they close it.
+  const guide = active.role === "admin" ? await withTenant(active.tenantId, (tx) => loadSetupGuide(tx, active.tenantId)) : null;
+  const showGuide = guide && !guide.dismissed;
+  const orgStep = guide?.steps[0];
   const siteId = typeof sp.site === "string" && /^[0-9a-f-]{36}$/.test(sp.site) ? sp.site : undefined;
   const metric: Metric = sp.metric === "cost" || sp.metric === "overtime" ? sp.metric : "hours";
   const page = Number(sp.page) || 1;
@@ -32,6 +39,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   return (
     <>
+      {showGuide && <SetupGuide guide={guide} firstName={user.name.split(" ")[0]} open={sp.setup === "org" || (orgStep && !orgStep.done) ? "org" : null} />}
       <PageHeader
         title="Workforce overview"
         meta={

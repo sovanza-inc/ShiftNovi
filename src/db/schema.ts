@@ -41,6 +41,11 @@ export const tenants = pgTable("tenants", {
   payPeriodStart: date("pay_period_start").notNull().default("2026-10-26"),
   payPeriodDays: integer("pay_period_days").notNull().default(14),
   abn: text("abn"),
+  address: text("address"),
+  // Optional logo (files table). No FK: files already references tenants.
+  logoFileId: uuid("logo_file_id"),
+  // Dashboard Set Up Guide (G1–G5): steps the admin skipped, and whether the guide was dismissed.
+  setupGuide: jsonb("setup_guide").$type<{ skipped?: string[]; dismissed?: boolean }>().notNull().default({}),
   // Plan add-ons (W2A1–A3). Payroll integration is +$2 per person per month.
   payrollAddon: boolean("payroll_addon").notNull().default(false),
   // S7: rules the timesheet engine applies (lib/timesheet-calc.ts). Missing keys fall back to the defaults there.
@@ -85,11 +90,19 @@ export const users = pgTable("users", {
     .array()
     .notNull()
     .default(sql`'{}'::text[]`),
+  // Admin sign-in verification (A2). mfaSecret is the authenticator-app (TOTP) secret once enrolled; mfaMethod is the last method used.
   mfaSecret: text("mfa_secret"),
   mfaEnabled: boolean("mfa_enabled").notNull().default(false),
+  mfaMethod: text("mfa_method").$type<MfaMethod>(),
+  // E.164 mobile for SMS verification codes.
+  phone: text("phone"),
+  // Sign-up answer to "Where did you hear about us?".
+  referralSource: text("referral_source"),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
+
+export type MfaMethod = "sms" | "email" | "totp";
 
 export const memberships = pgTable(
   "memberships",
@@ -601,3 +614,97 @@ export const auditLog = pgTable(
   },
   (t) => [index("audit_log_tenant_time_idx").on(t.tenantId, t.createdAt)],
 );
+
+// Billing (W2–W6a). One subscription per workspace; tenants.planCode / payrollAddon mirror it for navigation and entitlements.
+export const subscriptionStatusEnum = pgEnum("subscription_status", ["pending_payment", "trialing", "active", "past_due", "cancelled"]);
+export const billingCycleEnum = pgEnum("billing_cycle", ["monthly", "annual"]);
+
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    planCode: text("plan_code").notNull(),
+    cycle: billingCycleEnum("cycle").notNull(),
+    seats: integer("seats").notNull(),
+    payrollAddon: boolean("payroll_addon").notNull().default(false),
+    // One-off items chosen at sign-up, invoiced with the first payment.
+    nfcCards: integer("nfc_cards").notNull().default(0),
+    deviceModel: text("device_model"),
+    devices: integer("devices").notNull().default(0),
+    status: subscriptionStatusEnum("status").notNull(),
+    trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+    // Set once a payment provider (Stripe) is connected.
+    providerCustomerId: text("provider_customer_id"),
+    providerSubscriptionId: text("provider_subscription_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("subscriptions_tenant_uq").on(t.tenantId)],
+);
+
+export type InvoiceLine = { description: string; quantity: number; unitCents: number; amountCents: number };
+export const invoiceStatusEnum = pgEnum("invoice_status", ["open", "paid", "void"]);
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    number: text("number").notNull().unique(),
+    status: invoiceStatusEnum("status").notNull(),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    periodStart: date("period_start"),
+    periodEnd: date("period_end"),
+    lines: jsonb("lines").$type<InvoiceLine[]>().notNull(),
+    // Annual-billing discount, shown as its own line.
+    discountCents: integer("discount_cents").notNull().default(0),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    gstCents: integer("gst_cents").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    // Billing contact and organisation details at the time of issue.
+    billTo: jsonb("bill_to").$type<{ name: string; email: string; abn?: string | null; address?: string | null }>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("invoices_tenant_time_idx").on(t.tenantId, t.issuedAt)],
+);
+
+// Messages to send (email / SMS). Kept even when no provider is connected, so nothing is silently lost and delivery is visible.
+export const outboxStatusEnum = pgEnum("outbox_status", ["queued", "sent", "failed", "not_configured"]);
+
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: id(),
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    channel: text("channel").$type<"email" | "sms">().notNull(),
+    to: text("to").notNull(),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    purpose: text("purpose").notNull(),
+    status: outboxStatusEnum("status").notNull().default("queued"),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("outbox_user_time_idx").on(t.userId, t.createdAt)],
+);
+
+// A pending admin sign-in: password checked, second factor not yet. Referenced by an httpOnly cookie, valid for 10 minutes.
+export const mfaChallenges = pgTable("mfa_challenges", {
+  id: id(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  method: text("method").$type<MfaMethod>(),
+  codeHash: text("code_hash"),
+  codeSentAt: timestamp("code_sent_at", { withTimezone: true }),
+  // Authenticator enrolment in progress: the new secret, saved to the user only once a code from it is confirmed.
+  pendingSecret: text("pending_secret"),
+  attempts: integer("attempts").notNull().default(0),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});

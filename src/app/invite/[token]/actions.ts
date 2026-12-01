@@ -3,12 +3,14 @@
 import bcrypt from "bcryptjs";
 import { and, eq, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signIn } from "@/auth";
 import { asSystem } from "@/db";
 import { auditLog, employees, invites, memberships, users } from "@/db/schema";
 import { findInvite } from "@/lib/auth/invites";
 import { HOME_COOKIE } from "@/lib/auth/home-cookie";
+import { requiresMfa } from "@/lib/auth/mfa";
 
 export type AcceptState = { error?: string };
 
@@ -52,6 +54,10 @@ export async function acceptInvite(token: string, _prev: AcceptState, form: Form
   if (error) return { error };
 
   const home = invite.role === "employee" ? "/me" : "/dashboard";
+  // Admins confirm every sign-in with a second factor, so they continue from the sign-in page.
+  if (await asSystem(async (tx) => requiresMfa(tx, (await tx.select({ id: users.id }).from(users).where(eq(users.email, invite.email)))[0].id))) {
+    redirect("/login?joined=1");
+  }
   (await cookies()).set(HOME_COOKIE, home, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
   await signIn("credentials", { email: invite.email, password: v.password, redirectTo: home });
   return {};

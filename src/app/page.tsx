@@ -14,5 +14,5 @@ export default function Home() {
 async function RedirectHome(): Promise<React.ReactNode> {
   const { user, active } = await getContext();
   if (active) redirect(homeFor(active.role));
-  redirect(user.isSuperAdmin ? "/platform" : "/no-access");
+  redirect(user.isSuperAdmin ? "/platform" : "/signup/plan");
 }

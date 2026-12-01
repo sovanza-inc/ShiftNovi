@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { type Tx, withTenant } from "@/db";
-import { auditLog, availabilityPeriods, employees, files, tenants } from "@/db/schema";
+import { auditLog, availabilityPeriods, employees, tenants } from "@/db/schema";
+import { saveImage } from "@/lib/files";
 import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
 import { personIdTaken } from "@/lib/people";
@@ -42,13 +43,8 @@ async function audit(tx: Tx, tenantId: string, userId: string, personId: string,
 }
 
 async function savePhoto(tx: Tx, tenantId: string, userId: string, file: File): Promise<string | { error: string }> {
-  if (!["image/jpeg", "image/png"].includes(file.type)) return { error: "Upload a JPG or PNG photo." };
-  if (file.size > 5 * 1024 * 1024) return { error: "The photo must be 5 MB or smaller." };
-  const [row] = await tx
-    .insert(files)
-    .values({ tenantId, kind: "profile_photo", mime: file.type, size: file.size, data: Buffer.from(await file.arrayBuffer()), createdBy: userId })
-    .returning({ id: files.id });
-  return `/files/${row.id}`;
+  const saved = await saveImage(tx, { tenantId, userId, file, kind: "profile_photo", maxMb: 5, noun: "photo" });
+  return "url" in saved ? saved.url : saved;
 }
 
 /** Personal tab (1.x). Creates the person on first save; the type is chosen beforehand and locked here. */
