@@ -19,6 +19,7 @@ import {
   Receipt,
   ScanFace,
   Settings2,
+  SlidersHorizontal,
   Sparkles,
   TriangleAlert,
   User,
@@ -57,11 +58,13 @@ export type SidebarProps = {
   workspace: { name: string; subtitle: string };
   counts?: { exceptions?: number; leave?: number };
   footer: React.ReactNode;
+  /** "Customise Sidebar" link, fixed under the groups (staff only). */
+  customiseHref?: string;
   onNavigate?: () => void;
 };
 
 /** Navy navigation (Figma "V3 / Sidebar"): workspace card, grouped links with counts, help card, account. */
-export function Sidebar({ groups, workspace, counts = {}, footer, onNavigate }: SidebarProps) {
+export function Sidebar({ groups, workspace, counts = {}, footer, customiseHref, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   const isActive = (href: string) => pathname === href || (href !== "/me" && href !== "/platform" && pathname.startsWith(href + "/"));
 
@@ -80,15 +83,15 @@ export function Sidebar({ groups, workspace, counts = {}, footer, onNavigate }: 
 
       <nav className="mt-4">
         {groups.map((g, gi) => (
-          <div key={g.label} className={gi ? "mt-4" : undefined}>
-            <p className="flex h-6 items-center text-[10px] leading-4 font-medium tracking-[1px] text-side-label uppercase">{g.label}</p>
+          <div key={g.label || "top"} className={gi ? "mt-4" : undefined}>
+            {g.label && <p className="flex h-6 items-center text-[10px] leading-4 font-medium tracking-[1px] text-side-label uppercase">{g.label}</p>}
             {g.items.map((item) => {
               const Icon = icons[item.icon] ?? House;
               const active = isActive(item.href);
               const count = item.count ? counts[item.count] : undefined;
               return (
                 <Link
-                  key={item.href}
+                  key={item.key}
                   href={item.href}
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
@@ -114,6 +117,19 @@ export function Sidebar({ groups, workspace, counts = {}, footer, onNavigate }: 
             })}
           </div>
         ))}
+        {customiseHref && (
+          <Link
+            href={customiseHref}
+            onClick={onNavigate}
+            className={cn(
+              "mt-4 flex h-9 items-center gap-3 rounded-[7px] px-2.5 text-[12px] text-side-muted hover:bg-white/5 hover:text-white",
+              isActive(customiseHref) && "bg-side-active text-white",
+            )}
+          >
+            <SlidersHorizontal className="size-4 shrink-0" strokeWidth={1.75} />
+            Customise Sidebar
+          </Link>
+        )}
       </nav>
 
       <div className="min-h-6 flex-1" />

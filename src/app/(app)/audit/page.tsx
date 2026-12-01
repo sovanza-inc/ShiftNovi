@@ -5,6 +5,7 @@ import { withTenant } from "@/db";
 import { auditLog, users } from "@/db/schema";
 import { fmtAgo } from "@/lib/format";
 import { requireRole } from "@/lib/auth/session";
+import { SettingsTabs } from "../settings/tabs";
 
 export const metadata = { title: "Audit log" };
 
@@ -24,6 +25,7 @@ export default async function AuditPage() {
   return (
     <>
       <PageHeader title="Audit log" meta="Every change in this workspace, who made it and when. Entries can't be edited or deleted." />
+      <SettingsTabs current="/audit" role={active.role} />
       <Card className="overflow-hidden">
         {rows.length === 0 ? (
           <EmptyState icon={<FileText className="size-5" />} title="No activity yet" detail="Changes to terminals, employees and settings appear here." />

@@ -113,6 +113,34 @@
       "when": 1794930793064,
       "tag": "0015_notifications_reports_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796147412110,
+      "tag": "0016_people",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796147434731,
+      "tag": "0017_people_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796147838067,
+      "tag": "0018_files_addons",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796147846325,
+      "tag": "0019_files_rls",
+      "breakpoints": true
     }
   ]
 }

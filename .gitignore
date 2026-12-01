@@ -44,3 +44,4 @@ next-env.d.ts
 # local secrets
 .env*.local
 CREDENTIALS.local.md
+/shots/

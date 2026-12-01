@@ -73,7 +73,7 @@ async function main() {
     const hash = await bcrypt.hash(DEV_PASSWORD, 10);
     const [tenant] = await tx
       .insert(s.tenants)
-      .values({ name: "Acme Cleaning Pty Ltd", slug: "acme-cleaning", planCode: "growth", payPeriodStart: PERIOD_ANCHOR, payPeriodDays: 14, abn: "12345678901" })
+      .values({ name: "Acme Cleaning Pty Ltd", slug: "acme-cleaning", planCode: "zkteco", payrollAddon: true, payPeriodStart: PERIOD_ANCHOR, payPeriodDays: 14, abn: "12345678901" })
       .returning();
 
     const [, asad, priya, sarah] = await tx
@@ -116,7 +116,8 @@ async function main() {
         PEOPLE.map((p, i) => ({
           tenantId: tenant.id,
           userId: p.first === "Sarah" ? sarah.id : null,
-          code: `SN-${String(1452 + i).padStart(5, "0")}`,
+          // Person ID: 1–9 letters or digits (People module rule).
+          code: `EMP${1452 + i}`,
           firstName: p.first,
           lastName: p.last,
           jobTitle: p.title,
@@ -126,9 +127,32 @@ async function main() {
           hourlyRate: p.rate,
           photoUrl: p.photo ?? null,
           startedOn: "2026-03-02",
+          personType: "employee" as const,
+          employmentType: p.title === "Cleaner" ? (i % 3 === 0 ? ("full_time" as const) : ("casual" as const)) : ("full_time" as const),
+          employmentStatus: "active" as const,
+          gender: ["Female", "Male", "Female", "Female", "Male", "Female", "Male", "Male", "Female", "Female"][i],
+          tags: p.title === "Cleaner" ? ["Cleaning"] : ["Leadership"],
+          regularAvailability: {
+            effectiveFrom: "2026-03-02",
+            days: Object.fromEntries(
+              (p.saturdays ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]).map((d) => [
+                String(d),
+                [{ from: `${String(Math.max(p.start - 1, 0)).padStart(2, "0")}:00`, until: `${String(Math.min(p.start + 9, 23)).padStart(2, "0")}:00` }],
+              ]),
+            ),
+          },
         })),
       )
       .returning();
+    // Reporting lines: Liam (supervisor) manages Parramatta; Amelia backs him up.
+    const liam = emps[PEOPLE.findIndex((p) => p.first === "Liam")];
+    const amelia = emps[PEOPLE.findIndex((p) => p.first === "Amelia")];
+    for (const e of emps)
+      if (e.id !== liam.id)
+        await tx
+          .update(s.employees)
+          .set({ managerId: liam.id, secondaryManagerId: e.id === amelia.id ? null : amelia.id })
+          .where(eq(s.employees.id, e.id));
 
     const [frontGate, parraT, lobby] = await tx
       .insert(s.devices)

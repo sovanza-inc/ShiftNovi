@@ -2,7 +2,7 @@ import { cn } from "./utils";
 
 /** Text input, select and textarea styling shared by every form. */
 export const fieldClass =
-  "h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-canvas disabled:text-subtle read-only:bg-canvas read-only:text-subtle";
+  "h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15 disabled:bg-canvas disabled:text-subtle [&:is(input,textarea):read-only]:bg-canvas [&:is(input,textarea):read-only]:text-subtle";
 export const textareaClass = "w-full rounded-md border border-line bg-white px-3 py-2 text-sm leading-6 text-ink outline-none focus:border-primary focus:ring-3 focus:ring-primary/15";
 
 /** A labelled control with optional help text under it. */

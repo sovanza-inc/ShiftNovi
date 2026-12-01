@@ -5,8 +5,8 @@ import { AppFrame } from "@/components/shell/app-frame";
 import { ShellFallback } from "@/components/shell/shell-fallback";
 import { UserFooter } from "@/components/shell/user-footer";
 import { sequential, withTenant } from "@/db";
-import { employees, sites } from "@/db/schema";
-import { navFor } from "@/lib/nav";
+import { employees, sites, tenants, users } from "@/db/schema";
+import { accountMenu, employeeNav, planOf, staffNav } from "@/lib/nav";
 import { unreadCount } from "@/lib/notifications";
 import { getContext } from "@/lib/auth/session";
 import { getOverview } from "@/lib/attendance/workforce";
@@ -44,7 +44,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     return (
       <AppFrame
         sidebar={{
-          groups: navFor("employee"),
+          groups: employeeNav(),
           workspace: { name: shortName(active.tenantName), subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
           footer: <UserFooter name={user.name} subtitle={me?.site ? `Employee · ${me.site}` : "Employee"} photoUrl={me?.photoUrl ?? user.photoUrl} />,
         }}
@@ -55,16 +55,26 @@ async function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const [overview, unread] = await Promise.all([getOverview(active.tenantId), withTenant(active.tenantId, (tx) => unreadCount(tx, user.id))]);
+  const [overview, [unread, [t], [u]]] = await Promise.all([
+    getOverview(active.tenantId),
+    withTenant(active.tenantId, (tx) =>
+      sequential([
+        unreadCount(tx, user.id),
+        tx.select({ planCode: tenants.planCode }).from(tenants).where(eq(tenants.id, active.tenantId)),
+        tx.select({ hiddenNav: users.hiddenNav }).from(users).where(eq(users.id, user.id)),
+      ]),
+    ),
+  ]);
   return (
     <AppFrame
       sidebar={{
-        groups: navFor(active.role),
+        groups: staffNav(active.role, planOf(t?.planCode), u?.hiddenNav ?? []),
+        customiseHref: "/settings/sidebar",
         workspace: { name: shortName(active.tenantName), subtitle: `All sites · ${active.role === "admin" ? "Admin" : "Manager"}` },
         counts: { exceptions: overview.exceptions.length, leave: overview.pendingLeave },
         footer: <UserFooter name={user.name} subtitle={roleTitle[active.role]} photoUrl={user.photoUrl} />,
       }}
-      topBar={{ periodLabel: overview.period.label, sites: overview.sites, bellHref: "/notifications", unread }}
+      topBar={{ periodLabel: overview.period.label, sites: overview.sites, bellHref: "/notifications", unread, account: { name: user.name, photoUrl: user.photoUrl, items: accountMenu(active.role) } }}
     >
       {children}
     </AppFrame>

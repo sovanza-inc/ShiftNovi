@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 const id = () =>
   uuid("id")
@@ -40,6 +41,8 @@ export const tenants = pgTable("tenants", {
   payPeriodStart: date("pay_period_start").notNull().default("2026-10-26"),
   payPeriodDays: integer("pay_period_days").notNull().default(14),
   abn: text("abn"),
+  // Plan add-ons (W2A1–A3). Payroll integration is +$2 per person per month.
+  payrollAddon: boolean("payroll_addon").notNull().default(false),
   // S7: rules the timesheet engine applies (lib/timesheet-calc.ts). Missing keys fall back to the defaults there.
   timesheetRules: jsonb("timesheet_rules").$type<Partial<TimesheetRules>>().notNull().default({}),
   // S2: browser clock-in and the staff location notice. Missing keys fall back to DEFAULT_LOCATION_SETTINGS.
@@ -77,6 +80,11 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash"),
   isSuperAdmin: boolean("is_super_admin").notNull().default(false),
   photoUrl: text("photo_url"),
+  // Customise Sidebar: shortcuts this user has hidden (never affects module access).
+  hiddenNav: text("hidden_nav")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   mfaSecret: text("mfa_secret"),
   mfaEnabled: boolean("mfa_enabled").notNull().default(false),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
@@ -120,6 +128,14 @@ export const teams = pgTable("teams", {
   createdAt: createdAt(),
 });
 
+// People module (lead spec Dec 2026): who a person is decides which profile tabs apply.
+export const personTypeEnum = pgEnum("person_type", ["employee", "contractor", "labour_hire", "intern", "student", "volunteer", "visitor"]);
+export const employmentTypeEnum = pgEnum("employment_type", ["full_time", "part_time", "casual"]);
+export const employmentStatusEnum = pgEnum("employment_status", ["active", "pending_start", "on_leave", "suspended", "terminated", "inactive"]);
+
+export type RegularAvailability = { effectiveFrom: string; days: Record<string, { from: string; until: string }[]> };
+export type WorkRestriction = { id: string; text: string; from?: string; until?: string; mode: "block" | "warn" };
+
 export const employees = pgTable(
   "employees",
   {
@@ -143,10 +159,60 @@ export const employees = pgTable(
     address: text("address"),
     emergencyContact: text("emergency_contact"),
     startedOn: date("started_on"),
+    // Personal tab. `code` is the Person ID: 1–9 letters/digits, entered by an admin, unique ignoring case.
+    personType: personTypeEnum("person_type").notNull().default("employee"),
+    dateOfBirth: date("date_of_birth"),
+    gender: text("gender"),
+    emergencyName: text("emergency_name"),
+    emergencyRelationship: text("emergency_relationship"),
+    emergencyPhone: text("emergency_phone"),
+    // Employment tab.
+    employmentType: employmentTypeEnum("employment_type"),
+    fixedTerm: boolean("fixed_term").notNull().default(false),
+    employmentStatus: employmentStatusEnum("employment_status").notNull().default("active"),
+    endDate: date("end_date"),
+    additionalSiteIds: uuid("additional_site_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    additionalTeamIds: uuid("additional_team_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    managerId: uuid("manager_id"),
+    secondaryManagerId: uuid("secondary_manager_id"),
+    probationMonths: integer("probation_months"),
+    probationEnd: date("probation_end"),
+    apprentice: boolean("apprentice").notNull().default(false),
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    systemAccessDate: date("system_access_date"),
+    // Availability tab.
+    regularAvailability: jsonb("regular_availability").$type<RegularAvailability | null>(),
+    shiftPreferences: text("shift_preferences"),
+    workRestrictions: jsonb("work_restrictions").$type<WorkRestriction[]>().notNull().default([]),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("employees_tenant_code_uq").on(t.tenantId, t.code)],
+  (t) => [uniqueIndex("employees_tenant_code_uq").on(t.tenantId, sql`lower(${t.code})`)],
 );
+
+export const availabilityTypeEnum = pgEnum("availability_type", ["modified", "unavailable"]);
+
+// Availability tab: temporary changes over a date range. Regular availability resumes when one ends.
+export const availabilityPeriods = pgTable("availability_periods", {
+  id: id(),
+  tenantId: tenantId(),
+  employeeId: uuid("employee_id")
+    .notNull()
+    .references(() => employees.id, { onDelete: "cascade" }),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  type: availabilityTypeEnum("type").notNull(),
+  details: text("details"),
+  createdAt: createdAt(),
+});
 
 export const shiftStatusEnum = pgEnum("shift_status", ["draft", "published"]);
 
@@ -381,6 +447,18 @@ export const reportDeliveries = pgTable("report_deliveries", {
   recipients: integer("recipients").notNull().default(0),
   rows: integer("rows"),
   error: text("error"),
+  createdAt: createdAt(),
+});
+
+// Uploaded files kept in the database for now (profile photos ≤5 MB). Served by /files/[id] to signed-in members of the workspace.
+export const files = pgTable("files", {
+  id: id(),
+  tenantId: tenantId(),
+  kind: text("kind").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
 

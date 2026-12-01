@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { withTenant } from "@/db";
-import { auditLog, employees, leaveRequests, shiftClaims, shifts, sites } from "@/db/schema";
+import { auditLog, availabilityPeriods, employees, leaveRequests, shiftClaims, shifts, sites } from "@/db/schema";
 import { shiftTimes } from "@/lib/roster";
 import { requireRole } from "@/lib/auth/session";
 import { notify } from "@/lib/notifications";
@@ -61,6 +61,15 @@ export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<
         .from(leaveRequests)
         .where(and(eq(leaveRequests.employeeId, v.employeeId), eq(leaveRequests.status, "approved"), lte(leaveRequests.startDate, v.day), gte(leaveRequests.endDate, v.day)));
       if (away.some((l) => !l.partDay)) return { error: "This person is on approved leave that day. Roster someone else or make it an open shift." };
+      // Availability (People › Availability): unavailable periods and blocking work restrictions stop the shift.
+      const unavailable = await tx
+        .select({ details: availabilityPeriods.details })
+        .from(availabilityPeriods)
+        .where(and(eq(availabilityPeriods.employeeId, v.employeeId), eq(availabilityPeriods.type, "unavailable"), lte(availabilityPeriods.startDate, v.day), gte(availabilityPeriods.endDate, v.day)));
+      if (unavailable.length) return { error: `This person is unavailable that day${unavailable[0].details ? ` (${unavailable[0].details})` : ""}. Roster someone else or make it an open shift.` };
+      const [who] = await tx.select({ r: employees.workRestrictions }).from(employees).where(eq(employees.id, v.employeeId));
+      const blocking = (who?.r ?? []).find((r) => r.mode === "block" && (!r.from || r.from <= v.day) && (!r.until || r.until >= v.day));
+      if (blocking) return { error: `Work restriction: ${blocking.text}` };
     }
 
     const values = { siteId: site.id, employeeId: v.employeeId || null, ...times, breakMinutes: v.breakMinutes, role: v.role || null, status: "draft" as const };

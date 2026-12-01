@@ -5,6 +5,9 @@ const tabs = [
   { href: "/settings/rules", label: "Timesheet rules", adminOnly: false },
   { href: "/settings/users", label: "Users & roles", adminOnly: true },
   { href: "/settings/leave-types", label: "Leave types", adminOnly: true },
+  { href: "/privacy", label: "Privacy & location", adminOnly: true },
+  { href: "/audit", label: "Audit log", adminOnly: true },
+  { href: "/settings/sidebar", label: "Sidebar", adminOnly: false },
 ];
 
 /** Tabs across the settings pages. Managers see the read-only pages; admins see and change everything. */

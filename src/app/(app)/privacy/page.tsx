@@ -4,6 +4,7 @@ import { Avatar, Badge, buttonClass, Card, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { consentOverview } from "@/lib/people/consents";
 import { requireRole } from "@/lib/auth/session";
+import { SettingsTabs } from "../settings/tabs";
 import { retentionLabel } from "@/lib/settings";
 import { fmtLongDate } from "@/lib/format";
 
@@ -34,6 +35,7 @@ export default async function PrivacyPage() {
           </Link>
         }
       />
+      <SettingsTabs current="/privacy" role={active.role} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="p-6">
           <h2 className="flex items-center gap-2 text-[15px] font-semibold">

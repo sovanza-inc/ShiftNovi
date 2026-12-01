@@ -1,14 +1,23 @@
 "use client";
 
-import { Bell, Building2, CalendarDays, Menu, Search, X } from "lucide-react";
+import { Bell, Building2, CalendarDays, ChevronDown, Menu, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { breadcrumb } from "@/lib/nav";
 import { Logo } from "@/components/shell/logo";
 import { Sidebar, type SidebarProps } from "@/components/shell/sidebar";
+import { Avatar } from "@/components/ui";
 
-type TopBarProps = { periodLabel?: string; sites?: { id: string; name: string }[]; showFilters?: boolean; bellHref?: string; unread?: number };
+type TopBarProps = {
+  periodLabel?: string;
+  sites?: { id: string; name: string }[];
+  showFilters?: boolean;
+  bellHref?: string;
+  unread?: number;
+  /** Top-right account menu (staff): Billing, Users, Integrations, Settings. */
+  account?: { name: string; photoUrl?: string | null; items: { href: string; label: string }[] };
+};
 
 /**
  * Application chrome (Figma D1): 224px navy column with the logo header and sidebar, a 64px top bar,
@@ -65,7 +74,7 @@ function BrandHeader() {
 }
 
 /** Figma "V3 / Top bar": breadcrumb, quick search, pay period, site filter, notifications. */
-function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/notifications", unread = 0 }: TopBarProps) {
+function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/notifications", unread = 0, account }: TopBarProps) {
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
@@ -94,7 +103,7 @@ function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/noti
       <span className="flex-1" />
       {showFilters && (
         <>
-          <form action="/employees" className="hidden h-9 w-[280px] items-center gap-2 rounded-md bg-canvas px-2 md:flex">
+          <form action="/people" className="hidden h-9 w-[280px] items-center gap-2 rounded-md bg-canvas px-2 md:flex">
             <Search className="size-5 shrink-0 text-subtle" strokeWidth={1.75} />
             <input
               name="q"
@@ -134,6 +143,31 @@ function TopBar({ periodLabel, sites = [], showFilters = true, bellHref = "/noti
           </span>
         )}
       </Link>
+      {account && <AccountMenu {...account} />}
     </>
+  );
+}
+
+/** Avatar menu in the top-right corner. A <details> element, so it opens without extra state and closes on navigation. */
+function AccountMenu({ name, photoUrl, items }: NonNullable<TopBarProps["account"]>) {
+  const pathname = usePathname();
+  return (
+    <details key={pathname} className="relative">
+      <summary
+        className="flex h-10 cursor-pointer list-none items-center gap-2 rounded-md px-1.5 text-xs font-medium text-ink hover:bg-white [&::-webkit-details-marker]:hidden"
+        aria-label="Account menu"
+      >
+        <Avatar name={name} src={photoUrl} size={28} />
+        <span className="hidden max-w-32 truncate md:inline">{name}</span>
+        <ChevronDown className="size-4 text-subtle" />
+      </summary>
+      <div className="absolute right-0 z-30 mt-1 w-48 rounded-lg border border-line bg-white p-1 shadow-lg" role="menu">
+        {items.map((i) => (
+          <Link key={i.href} href={i.href} role="menuitem" className="block rounded-md px-3 py-2 text-[13px] text-ink hover:bg-canvas">
+            {i.label}
+          </Link>
+        ))}
+      </div>
+    </details>
   );
 }

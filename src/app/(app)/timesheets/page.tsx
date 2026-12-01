@@ -59,6 +59,10 @@ export default async function TimesheetsPage({ searchParams }: PageProps<"/times
             ) : null
           ) : (
             <>
+              {/* Exceptions moved out of the sidebar (lead spec); it's reached from here. */}
+              <Link href="/exceptions" className={buttonClass.secondary}>
+                Exceptions
+              </Link>
               <button form="approve-form" className={buttonClass.primary} disabled={!t.rows.some(approvable)}>
                 Approve selected
               </button>

@@ -1,93 +1,141 @@
 import type { Role } from "@/lib/auth/session";
 
-export type NavItem = { href: string; label: string; icon: string; count?: "exceptions" | "leave" };
+export type NavItem = { key: string; href: string; label: string; icon: string; count?: "exceptions" | "leave"; optional?: boolean };
 export type NavGroup = { label: string; items: NavItem[] };
 
-// Matches Figma "V3 / Sidebar / Manager" and "/ Admin".
-const operations: NavGroup = {
-  label: "Operations",
-  items: [
-    { href: "/dashboard", label: "Dashboard", icon: "house" },
-    { href: "/roster", label: "Roster", icon: "calendar" },
-    { href: "/timesheets", label: "Timesheets", icon: "clock" },
-    { href: "/exceptions", label: "Exceptions", icon: "alert", count: "exceptions" },
-    { href: "/leave", label: "Leave", icon: "calendar-check", count: "leave" },
-  ],
+/** Plans from the lead's spec (Dec 2026). Older workspaces on "growth" behave like ZKTeco + Mobile. */
+export type PlanCode = "nfc" | "mobile" | "zkteco";
+export const planOf = (code: string | null | undefined): PlanCode => (code === "nfc" || code === "mobile" ? code : "zkteco");
+export const PLAN_LABEL: Record<PlanCode, string> = { nfc: "NFC Clock-In", mobile: "Mobile Apps", zkteco: "ZKTeco + Mobile Apps" };
+
+type Module = NavItem & {
+  group: "" | "Workforce" | "Operations" | "Admin" | "Insights";
+  /** Plans that include it (all when omitted). */
+  plans?: PlanCode[];
+  /** Built and usable. Modules still to be built stay hidden rather than showing empty pages. */
+  built: boolean;
+  /** Lowest role that can open it. */
+  role: "manager" | "admin";
 };
-const insights: NavGroup = {
-  label: "Insights",
-  items: [
-    { href: "/reports", label: "Reports", icon: "chart" },
-    { href: "/assistant", label: "AI Assistant", icon: "sparkles" },
-  ],
-};
-const managerAdmin: NavGroup = { label: "Admin", items: [{ href: "/settings", label: "Settings", icon: "settings" }] };
-const admin: NavGroup = {
-  label: "Admin",
-  items: [
-    { href: "/employees", label: "Employees", icon: "users" },
-    { href: "/sites", label: "Sites & teams", icon: "map-pin" },
-    { href: "/integrations", label: "Integrations", icon: "link" },
-    { href: "/devices", label: "Devices", icon: "monitor" },
-    { href: "/billing", label: "Billing", icon: "receipt" },
-    { href: "/privacy", label: "Privacy & location", icon: "shield" },
-    { href: "/audit", label: "Audit log", icon: "file" },
-    { href: "/settings", label: "Settings", icon: "settings" },
-  ],
-};
+
+// Sidebar order from the spec (1.14). Hidden: anything not in the plan, not built yet, above the user's role, or hidden by them.
+const MODULES: Module[] = [
+  { key: "dashboard", group: "", href: "/dashboard", label: "Dashboard", icon: "house", built: true, role: "manager" },
+  { key: "people", group: "Workforce", href: "/people", label: "People", icon: "users", built: true, role: "manager", optional: true },
+  { key: "roster", group: "Workforce", href: "/roster", label: "Roster", icon: "calendar", built: true, role: "manager", optional: true },
+  { key: "timesheets", group: "Workforce", href: "/timesheets", label: "Timesheets", icon: "clock", count: "exceptions", built: true, role: "manager", optional: true },
+  { key: "leave", group: "Workforce", href: "/leave", label: "Leave", icon: "calendar-check", count: "leave", built: true, role: "manager", optional: true },
+  { key: "payroll", group: "Workforce", href: "/payroll", label: "Payroll", icon: "receipt", built: false, role: "admin", optional: true },
+  { key: "production", group: "Workforce", href: "/production", label: "Production", icon: "chart", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "expenses", group: "Workforce", href: "/expenses", label: "Expenses", icon: "receipt", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "mileage", group: "Workforce", href: "/mileage", label: "Mileage", icon: "map-pin", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "sites", group: "Operations", href: "/sites", label: "Sites", icon: "map-pin", built: true, role: "admin", optional: true },
+  { key: "devices", group: "Operations", href: "/devices", label: "Devices", icon: "monitor", plans: ["zkteco"], built: true, role: "admin", optional: true },
+  { key: "mobile-apps", group: "Operations", href: "/mobile-apps", label: "Mobile Apps", icon: "scan", plans: ["mobile", "zkteco"], built: false, role: "admin", optional: true },
+  { key: "nfc-tags", group: "Operations", href: "/nfc-tags", label: "NFC Tags", icon: "cpu", plans: ["nfc"], built: false, role: "admin", optional: true },
+  { key: "visitors", group: "Operations", href: "/visitors", label: "Visitors", icon: "user", plans: ["zkteco"], built: false, role: "manager", optional: true },
+  { key: "messaging", group: "Admin", href: "/messaging", label: "Messaging", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "tasks", group: "Admin", href: "/tasks", label: "Tasks", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "forms", group: "Admin", href: "/forms", label: "Forms", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "reports", group: "Insights", href: "/reports", label: "Reports", icon: "chart", built: true, role: "manager", optional: true },
+  { key: "novi-ai", group: "Insights", href: "/assistant", label: "Novi AI", icon: "sparkles", built: true, role: "manager", optional: true },
+];
+
+/** Modules a workspace can see before personal hiding: in its plan, built, and allowed for the role. */
+export function availableModules(role: Role, plan: PlanCode) {
+  return MODULES.filter((m) => m.built && (!m.plans || m.plans.includes(plan)) && (m.role === "manager" || role === "admin"));
+}
+
+/** Staff sidebar grouped as in the spec, minus shortcuts the user hid (Customise Sidebar). Empty groups are dropped. */
+export function staffNav(role: Role, plan: PlanCode, hidden: string[] = []): NavGroup[] {
+  const mods = availableModules(role, plan).filter((m) => !hidden.includes(m.key));
+  const groups: NavGroup[] = [];
+  for (const m of mods) {
+    let g = groups.find((x) => x.label === m.group);
+    if (!g) groups.push((g = { label: m.group, items: [] }));
+    g.items.push(m);
+  }
+  return groups;
+}
+
+/** Top-right account menu (spec 1.14 / NFC §12): Billing, Users, Integrations, Settings — Settings last. */
+export function accountMenu(role: Role) {
+  if (role !== "admin") return [{ href: "/settings", label: "Settings" }];
+  return [
+    { href: "/billing", label: "Billing" },
+    { href: "/settings/users", label: "Users" },
+    { href: "/integrations", label: "Integrations" },
+    { href: "/settings", label: "Settings" },
+  ];
+}
+
 const employee: NavGroup[] = [
   {
     label: "Your workspace",
     items: [
-      { href: "/me", label: "Home", icon: "house" },
-      { href: "/me/clock", label: "Clock", icon: "clock" },
-      { href: "/me/roster", label: "My roster", icon: "calendar" },
-      { href: "/me/open-shifts", label: "Open shifts", icon: "users" },
-      { href: "/me/timesheets", label: "My timesheets", icon: "scan" },
-      { href: "/me/leave", label: "Leave", icon: "calendar-check" },
+      { key: "me", href: "/me", label: "Home", icon: "house" },
+      { key: "clock", href: "/me/clock", label: "Clock", icon: "clock" },
+      { key: "my-roster", href: "/me/roster", label: "My roster", icon: "calendar" },
+      { key: "open-shifts", href: "/me/open-shifts", label: "Open shifts", icon: "users" },
+      { key: "my-timesheets", href: "/me/timesheets", label: "My timesheets", icon: "scan" },
+      { key: "my-leave", href: "/me/leave", label: "Leave", icon: "calendar-check" },
     ],
   },
   {
     label: "Account",
     items: [
-      { href: "/me/forms", label: "Starter forms", icon: "file" },
-      { href: "/me/profile", label: "Profile & privacy", icon: "user" },
-      { href: "/me/help", label: "Help assistant", icon: "sparkles" },
+      { key: "forms", href: "/me/forms", label: "Starter forms", icon: "file" },
+      { key: "profile", href: "/me/profile", label: "Profile & privacy", icon: "user" },
+      { key: "help", href: "/me/help", label: "Help assistant", icon: "sparkles" },
     ],
   },
 ];
 
-export function navFor(role: Role): NavGroup[] {
-  if (role === "employee") return employee;
-  if (role === "manager") return [operations, insights, managerAdmin];
-  return [operations, insights, admin];
-}
+export const employeeNav = () => employee;
 
 export const platformNav: NavGroup[] = [
   {
     label: "Platform",
     items: [
-      { href: "/platform", label: "Tenants", icon: "building" },
-      { href: "/platform/plans", label: "Plans", icon: "receipt" },
-      { href: "/platform/usage", label: "Platform usage", icon: "chart" },
-      { href: "/platform/devices", label: "Device fleet", icon: "monitor" },
-      { href: "/platform/support", label: "Support sessions", icon: "shield" },
+      { key: "tenants", href: "/platform", label: "Tenants", icon: "building" },
+      { key: "plans", href: "/platform/plans", label: "Plans", icon: "receipt" },
+      { key: "usage", href: "/platform/usage", label: "Platform usage", icon: "chart" },
+      { key: "fleet", href: "/platform/devices", label: "Device fleet", icon: "monitor" },
+      { key: "support", href: "/platform/support", label: "Support sessions", icon: "shield" },
     ],
   },
 ];
 
-/** Breadcrumb for the top bar: "Admin / Employees" for admin pages, else the section (plus site). */
+// Pages reached from the account menu, settings tabs or inside other pages, for the breadcrumb.
+const EXTRA: { group: string; href: string; label: string }[] = [
+  { group: "Workforce", href: "/exceptions", label: "Exceptions" },
+  { group: "Workforce", href: "/attendance", label: "Attendance" },
+  { group: "Workforce", href: "/employees", label: "People" },
+  { group: "Account", href: "/notifications", label: "Notifications" },
+  { group: "Account", href: "/billing", label: "Billing" },
+  { group: "Account", href: "/integrations", label: "Integrations" },
+  { group: "Account", href: "/settings", label: "Settings" },
+  { group: "Account", href: "/settings/users", label: "Users" },
+  { group: "Account", href: "/privacy", label: "Privacy & location" },
+  { group: "Account", href: "/audit", label: "Audit log" },
+  { group: "Employee", href: "/me/notifications", label: "Notifications" },
+];
+
+/** Breadcrumb for the top bar: "Workforce / People", "Account / Billing", "Employee / Leave". */
 export function breadcrumb(pathname: string): { section: string; page?: string } {
-  const groups = [operations, insights, admin, ...employee, ...platformNav];
-  const extra = [
-    { group: "Operations", href: "/attendance", label: "Attendance" },
-    { group: "Operations", href: "/notifications", label: "Notifications" },
-    { group: "Account", href: "/me/notifications", label: "Notifications" },
+  const all = [
+    ...MODULES.map((m) => ({ group: m.group || m.label, href: m.href, label: m.label })),
+    ...employee.flatMap((g) => g.items.map((i) => ({ group: "Employee", href: i.href, label: i.label }))),
+    ...platformNav.flatMap((g) => g.items.map((i) => ({ group: "Platform", href: i.href, label: i.label }))),
+    ...EXTRA,
   ];
-  const all = [...groups.flatMap((g) => g.items.map((i) => ({ group: g.label, href: i.href, label: i.label }))), ...extra];
   const match = all.filter((i) => pathname === i.href || pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
   if (!match) return { section: "ShiftNovi" };
-  if (match.group === "Admin" || match.group === "Platform") return { section: match.group, page: match.label };
-  if (match.group === "Your workspace" || match.group === "Account") return { section: "Employee", page: match.label };
-  return { section: match.label };
+  if (match.group === match.label) return { section: match.label };
+  return { section: match.group, page: match.label };
+}
+
+/** Shortcuts a user may hide in Customise Sidebar (Dashboard always stays). */
+export function customisable(role: Role, plan: PlanCode) {
+  return availableModules(role, plan).filter((m) => m.optional);
 }

@@ -18,12 +18,20 @@ async function openRow(page: Page, period: string, name: string) {
   await go(page, href);
 }
 
+/** Start of the pay period containing today (seed: fortnightly from Monday 2026-10-26, Sydney time). */
+function currentPeriod() {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
+  const anchor = Date.UTC(2026, 9, 26);
+  const days = Math.floor((Date.parse(`${today}T00:00:00Z`) - anchor) / 86400_000);
+  return new Date(anchor + Math.floor(days / 14) * 14 * 86400_000).toISOString().slice(0, 10);
+}
+
 async function main() {
   const browser = await launch();
   const page = await session(browser, "priya@acmecleaning.com.au");
 
   // Current period: Noah forgot to clock out.
-  await openRow(page, "2026-11-09", "Noah Williams");
+  await openRow(page, currentPeriod(), "Noah Williams");
   await shot(page, "noah_missing_out");
   expect((await text(page)).includes("Missing clock-out"), "Noah shows a missing clock-out");
   await clickAndWait(page, 'a[href*="punch=new"][href*="type=out"]');
@@ -70,7 +78,7 @@ async function main() {
   expect(t.includes("Hours are read-only") && !t.includes("Add punch"), "Locked timesheet is read-only");
 
   // Current period can't be locked yet.
-  await go(page, "/timesheets?period=2026-11-09&lock=1");
+  await go(page, `/timesheets?period=${currentPeriod()}&lock=1`);
   expect(await page.$eval('[role="dialog"] button.bg-navy', (b) => (b as HTMLButtonElement).disabled), "Open period can't be locked");
 
   await browser.close();

@@ -3,6 +3,9 @@ import { cn } from "./utils";
 
 /** Photo, or initials on pale blue when there's no photo. */
 export function Avatar({ name, src, size = 28, className }: { name: string; src?: string | null; size?: number; className?: string }) {
+  // Uploaded photos (/files/…) need the visitor's session cookie, so they skip the image optimiser.
+  // eslint-disable-next-line @next/next/no-img-element
+  if (src?.startsWith("/files/")) return <img src={src} alt="" width={size} height={size} className={cn("shrink-0 rounded-full object-cover", className)} style={{ width: size, height: size }} />;
   if (src) return <Image src={src} alt="" width={size} height={size} className={cn("shrink-0 rounded-full object-cover", className)} style={{ width: size, height: size }} />;
   const initials = name
     .split(" ")
