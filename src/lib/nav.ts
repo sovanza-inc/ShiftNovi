@@ -84,6 +84,7 @@ const employee: NavGroup[] = [
   {
     label: "Account",
     items: [
+      { key: "my-documents", href: "/me/documents", label: "My documents", icon: "file" },
       { key: "forms", href: "/me/forms", label: "Starter forms", icon: "file" },
       { key: "profile", href: "/me/profile", label: "Profile & privacy", icon: "user" },
       { key: "help", href: "/me/help", label: "Help assistant", icon: "sparkles" },

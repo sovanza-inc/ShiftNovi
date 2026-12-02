@@ -17,6 +17,7 @@
     "test": "vitest run",
     "zk:sim": "tsx scripts/zk-sim.ts",
     "purge:locations": "tsx scripts/purge-locations.ts",
+    "docs:reminders": "tsx scripts/document-reminders.ts",
     "e2e": "tsx scripts/e2e/run.ts",
     "shots": "tsx scripts/shots.ts"
   },

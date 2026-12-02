@@ -1,16 +1,17 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buttonClass } from "./button";
 import { FormMessage } from "./feedback";
+import { useKeepValuesAction } from "./use-keep-values-action";
 import { cn } from "./utils";
 
 export type ActionFormState = { error?: string; ok?: string; link?: string };
 
 /**
  * A form posted to a server action that returns { error | ok | link }. Shows the result under the fields,
- * keeps what was typed after an error, and offers a copy button for one-time links.
+ * keeps what was typed after an error (and clears it after success), and offers a copy button for one-time links.
  */
 export function ActionForm({
   action,
@@ -25,10 +26,14 @@ export function ActionForm({
   className?: string;
   footer?: React.ReactNode;
 }) {
-  const [state, run, pending] = useActionState(action, {});
+  const [state, onSubmit, pending] = useKeepValuesAction<ActionFormState>(action, {});
   const [copied, setCopied] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state.ok || state.link) form.current?.reset();
+  }, [state]);
   return (
-    <form action={run} data-action-form className={cn("grid gap-4", className)}>
+    <form ref={form} onSubmit={onSubmit} data-action-form className={cn("grid gap-4", className)}>
       {children}
       {!pending && state.error && <FormMessage tone="error">{state.error}</FormMessage>}
       {!pending && state.ok && <FormMessage tone="ok">{state.ok}</FormMessage>}

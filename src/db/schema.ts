@@ -708,3 +708,80 @@ export const mfaChallenges = pgTable("mfa_challenges", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
+
+// Documents (People → Documents, lead spec D7). Files live in `files` (kind "document") and are only served through
+// /documents/[id], which applies confidentiality and logs downloads.
+export const documentCategories = pgTable("document_categories", {
+  id: id(),
+  tenantId: tenantId(),
+  name: text("name").notNull(),
+  builtIn: boolean("built_in").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(99),
+  createdAt: createdAt(),
+});
+
+export const verificationStatusEnum = pgEnum("verification_status", ["not_required", "pending", "verified", "rejected"]);
+
+export const documents = pgTable(
+  "documents",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => documentCategories.id),
+    name: text("name").notNull(),
+    docType: text("doc_type"),
+    number: text("number"),
+    issuer: text("issuer"),
+    issueDate: date("issue_date"),
+    expiryDate: date("expiry_date"),
+    notes: text("notes"),
+    // Medical, ID and similar: admins only, never managers or the person's own view.
+    confidential: boolean("confidential").notNull().default(false),
+    employeeVisible: boolean("employee_visible").notNull().default(true),
+    verification: verificationStatusEnum("verification").notNull().default("not_required"),
+    verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    rejectReason: text("reject_reason"),
+    needsSignature: boolean("needs_signature").notNull().default(false),
+    signedName: text("signed_name"),
+    signedAt: timestamp("signed_at", { withTimezone: true }),
+    needsAck: boolean("needs_ack").notNull().default(false),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    // Expiry reminder thresholds already sent (days before expiry; -1 = overdue).
+    remindersSent: integer("reminders_sent")
+      .array()
+      .notNull()
+      .default(sql`'{}'::integer[]`),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("documents_employee_idx").on(t.tenantId, t.employeeId), index("documents_expiry_idx").on(t.tenantId, t.expiryDate)],
+);
+
+export const documentVersions = pgTable(
+  "document_versions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => files.id),
+    filename: text("filename").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("document_versions_uq").on(t.documentId, t.version)],
+);

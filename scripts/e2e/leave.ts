@@ -19,12 +19,13 @@ async function main() {
   const sarah = await session(browser, "sarah.nguyen@acmecleaning.com.au");
   const priya = await session(browser, "priya@acmecleaning.com.au");
 
-  // Sarah is rostered every weekday this week; request Thursday-Friday.
+  // Sarah is rostered every weekday up to 6 days ahead (seed). Request the first two consecutive weekdays after today.
   const ymd = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(d);
+  const plus = (base: string, n: number) => ymd(new Date(Date.parse(`${base}T12:00:00Z`) + n * 86400_000));
+  const weekday = (d: string) => ![0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
   const todayYmd = ymd(new Date());
-  const dow = (new Date(`${todayYmd}T12:00:00Z`).getUTCDay() + 6) % 7;
-  const thu = ymd(new Date(Date.parse(`${todayYmd}T12:00:00Z`) + (3 - dow + (dow >= 3 ? 7 : 0)) * 86400_000));
-  const fri = ymd(new Date(Date.parse(`${thu}T12:00:00Z`) + 86400_000));
+  const first = [1, 2, 3, 4, 5].map((n) => plus(todayYmd, n)).find((d) => weekday(d) && weekday(plus(d, 1)))!;
+  const [thu, fri] = [first, plus(first, 1)];
 
   await go(sarah, "/me/leave/new");
   await setControlled(sarah, { startDate: thu, endDate: fri });
@@ -68,13 +69,13 @@ async function main() {
   expect((await text(priya)).includes("Leave declined"), "Leave declined with a reason");
 
   // Roster: Sarah's Thursday shift became an open shift and her cell shows leave.
-  await go(priya, "/roster");
+  await go(priya, `/roster?week=${thu}`);
   t = await text(priya);
   expect(Number(/Open shifts\s+(\d+)/.exec(t)?.[1]) >= 2, "Affected shifts are now open shifts");
   await shot(priya, "roster_after");
 
   // Can't roster Sarah on her approved leave day.
-  await go(priya, `/roster?shift=new&day=${thu}`);
+  await go(priya, `/roster?week=${thu}&shift=new&day=${thu}`);
   await priya.select(
     '[role="dialog"] select[name="employeeId"]',
     await priya.$eval('[role="dialog"] select[name="employeeId"]', (s) => [...(s as HTMLSelectElement).options].find((o) => o.text === "Sarah Nguyen")!.value),

@@ -9,6 +9,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as s from "./schema";
 import { gstOn, quote } from "../lib/billing/plans";
+import { DEFAULT_CATEGORIES } from "../lib/documents/rules";
 import { startOfToday, zonedToUtc } from "../lib/dates";
 
 const DEV_PASSWORD = "ShiftNovi!2026";
@@ -479,6 +480,64 @@ async function main() {
         recipients: ["priya@acmecleaning.com.au"],
       },
     ]);
+
+    // People → Documents (D7): standard categories and a few documents in different states.
+    const cats = await tx
+      .insert(s.documentCategories)
+      .values(DEFAULT_CATEGORIES.map((name, i) => ({ tenantId: tenant.id, name, builtIn: true, sortOrder: i + 1 })))
+      .returning();
+    const cat = (name: string) => cats.find((c) => c.name === name)!.id;
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+    const docSeed = [
+      { who: "Sarah", name: "Employment contract", category: "Employment", docType: "Employment contract", needsSignature: true },
+      {
+        who: "Sarah",
+        name: "First aid certificate",
+        category: "Qualifications",
+        docType: "First aid certificate",
+        number: "FA-220931",
+        issuer: "St John Ambulance",
+        expiryDate: addDays(today, 20),
+        verification: "verified" as const,
+      },
+      { who: "Sarah", name: "Cleaning chemicals policy", category: "Employment", docType: "Policy acknowledgement", needsAck: true },
+      { who: "Noah", name: "Student visa", category: "Working Rights", docType: "Visa", number: "VGN-5521", expiryDate: addDays(today, -3), verification: "pending" as const },
+      { who: "Noah", name: "Police check", category: "Medical & Compliance", docType: "Police check", expiryDate: addDays(today, 300), confidential: true, employeeVisible: false },
+    ];
+    for (const d of docSeed) {
+      const [f] = await tx.insert(s.files).values({ tenantId: tenant.id, kind: "document", mime: "application/pdf", size: pdf.length, data: pdf, createdBy: asad.id }).returning();
+      const [doc] = await tx
+        .insert(s.documents)
+        .values({
+          tenantId: tenant.id,
+          employeeId: emp(d.who).id,
+          categoryId: cat(d.category),
+          name: d.name,
+          docType: d.docType,
+          number: d.number ?? null,
+          issuer: d.issuer ?? null,
+          expiryDate: d.expiryDate ?? null,
+          verification: d.verification ?? "not_required",
+          verifiedBy: d.verification === "verified" ? asad.id : null,
+          verifiedAt: d.verification === "verified" ? new Date(now.getTime() - 5 * 86400_000) : null,
+          needsSignature: d.needsSignature ?? false,
+          needsAck: d.needsAck ?? false,
+          confidential: d.confidential ?? false,
+          employeeVisible: d.employeeVisible ?? true,
+          createdBy: asad.id,
+        })
+        .returning();
+      await tx.insert(s.documentVersions).values({
+        tenantId: tenant.id,
+        documentId: doc.id,
+        version: 1,
+        fileId: f.id,
+        filename: `${d.name.toLowerCase().replace(/\W+/g, "-")}.pdf`,
+        mime: "application/pdf",
+        size: pdf.length,
+        uploadedBy: asad.id,
+      });
+    }
 
     console.log(`Seeded ${shiftRows.length} shifts and ${punchRows.length} punches (today in Sydney: ${today}, midnight ${startOfToday(TZ).toISOString()}).`);
   });

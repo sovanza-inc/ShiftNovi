@@ -1,4 +1,4 @@
-import { CalendarOff, Fingerprint, History, MapPin, ShieldAlert, Smartphone, Trash2, Wallet } from "lucide-react";
+import { CalendarOff, Fingerprint, MapPin, ShieldAlert, Smartphone, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, Badge, buttonClass, EmptyState, Field, fieldClass, Table, Td, Th, THead, Tr } from "@/components/ui";
@@ -7,10 +7,12 @@ import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
 import { fmtAgo, fmtDayMonth, fmtLongDate } from "@/lib/format";
 import { planOf } from "@/lib/nav";
+import { loadDocument, personDocuments } from "@/lib/documents";
 import { loadPerson, type PersonProfile } from "@/lib/people";
 import { PROFILE_TABS, type ProfileTab } from "@/lib/people/rules";
 import { addAvailabilityPeriod, addRestriction, removeAvailabilityPeriod, removeRestriction, savePayroll } from "../../actions";
 import { AvailabilityForm } from "../../availability-form";
+import { DocumentsTab } from "../../documents-tab";
 import { EmploymentForm } from "../../employment-form";
 import { PayForm } from "../../pay-form";
 import { PersonalForm } from "../../personal-form";
@@ -19,9 +21,10 @@ import { ProfileShell, Section } from "../../profile-shell";
 export const metadata = { title: "Person" };
 
 /** A person's profile, one horizontal tab at a time (lead spec, People module). */
-export default async function PersonTabPage({ params }: PageProps<"/people/[id]/[tab]">) {
+export default async function PersonTabPage({ params, searchParams }: PageProps<"/people/[id]/[tab]">) {
   const { active } = await requireRole("manager");
   const { id, tab } = await params;
+  const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id) || !PROFILE_TABS.some((t) => t.key === tab)) notFound();
   const p = await withTenant(active.tenantId, (tx) => loadPerson(tx, active.tenantId, id));
   if (!p) notFound();
@@ -30,6 +33,17 @@ export default async function PersonTabPage({ params }: PageProps<"/people/[id]/
   const e = p.person;
   const today = ymdIn(new Date());
   const isAdmin = active.role === "admin";
+  const docParam = typeof sp.doc === "string" ? sp.doc : null;
+  const docs =
+    tab === "documents"
+      ? await withTenant(active.tenantId, async (tx) => {
+          const viewer = { role: active.role, employeeId: null };
+          return {
+            data: await personDocuments(tx, active.tenantId, id, viewer, today),
+            detail: docParam && /^[0-9a-f-]{36}$/.test(docParam) ? await loadDocument(tx, docParam, viewer) : null,
+          };
+        })
+      : null;
 
   return (
     <ProfileShell person={e} tabs={p.tabs} current={tab as ProfileTab}>
@@ -90,14 +104,18 @@ export default async function PersonTabPage({ params }: PageProps<"/people/[id]/
       {tab === "availability" && <AvailabilityTab p={p} today={today} />}
       {tab === "access" && <AccessTab p={p} plan={planOf(p.tenant.planCode)} />}
       {tab === "payroll" && <PayrollTab p={p} isAdmin={isAdmin} />}
-      {tab === "documents" && (
-        <Section title="Documents">
-          <EmptyState
-            icon={<History className="size-5" />}
-            title="Documents & Forms is coming in a later build step"
-            detail="Uploads, expiry reminders, e-signatures and assigned forms follow the agreed build order (People → plans and sign-up → pay engine → clock-in channels → payroll → documents)."
-          />
-        </Section>
+      {docs && (
+        <DocumentsTab
+          employeeId={id}
+          data={docs.data}
+          detail={docs.detail && docs.detail.employeeId === id ? docs.detail : null}
+          adding={docParam === "new"}
+          isAdmin={isAdmin}
+          today={today}
+          notice={sp.added ? "Document added." : sp.archived ? "Document archived." : undefined}
+          rejecting={sp.reject === "1"}
+          rejectError={sp.error === "reason"}
+        />
       )}
     </ProfileShell>
   );
