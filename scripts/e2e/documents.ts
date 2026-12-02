@@ -61,7 +61,7 @@ async function main() {
   expect((await text(asad)).includes("Police check"), "Admin sees the confidential police check");
   const policeId = await asad.evaluate(
     () =>
-      [...document.querySelectorAll("tr")]
+      [...document.querySelectorAll("main li")]
         .find((r) => r.textContent?.includes("Police check"))
         ?.querySelector("a")
         ?.getAttribute("href")
@@ -71,7 +71,7 @@ async function main() {
   expect(status === 200, "Admin can download it");
 
   // Verification of Noah's visa.
-  await clickAndWait(asad, 'tr:has(td) a[href*="doc="]');
+  await clickAndWait(asad, 'main li a[href*="doc="]');
   if ((await text(asad)).includes("Student visa")) {
     await clickAndWait(asad, "button::-p-text(Mark verified)");
     expect((await text(asad)).includes("Verified by Asad Khan"), "Document verified with who and when");

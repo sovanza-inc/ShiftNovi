@@ -1,8 +1,8 @@
-import { Archive, CircleAlert, CircleCheck, Clock, Download, FileText, Lock, Plus } from "lucide-react";
+import { Archive, CircleAlert, CircleCheck, Clock, Download, FileImage, FileText, FileType, Lock, MoreHorizontal, Plus } from "lucide-react";
 import Link from "next/link";
-import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice, Table, Td, Th, THead, Tr } from "@/components/ui";
+import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice } from "@/components/ui";
 import { daysUntil, type personDocuments, type loadDocument } from "@/lib/documents";
-import { actionBadges, EXPIRY, fmtSize, VERIFY } from "@/lib/documents/labels";
+import { fmtSize, primaryStatus } from "@/lib/documents/labels";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
 import { AddDocumentForm } from "./add-document-form";
 import { archiveDocument, uploadVersion, verifyDocument } from "./document-actions";
@@ -68,62 +68,30 @@ export function DocumentsTab({
         {data.items.length === 0 ? (
           <EmptyState icon={<FileText className="size-5" />} title="No documents yet" detail="Add contracts, licences, visas, certificates and checks. Expiry dates trigger reminders." />
         ) : (
-          <div className="-m-5">
-            <Table>
-              <THead>
-                <Th>Document</Th>
-                <Th>Category</Th>
-                <Th>Number</Th>
-                <Th>Expiry</Th>
-                <Th>Status</Th>
-                <Th>
-                  <span className="sr-only">Open</span>
-                </Th>
-              </THead>
-              <tbody>
-                {data.items.map((d) => {
-                  const v = VERIFY[d.verification];
-                  return (
-                    <Tr key={d.id}>
-                      <Td>
-                        <span className="flex items-center gap-1.5 font-medium">
-                          {d.confidential && <Lock className="size-3.5 text-subtle" aria-label="Confidential" />}
-                          {d.name}
-                        </span>
-                        <span className="block text-[11px] text-subtle">
-                          {d.docType ?? "—"} · v{d.versions[0]?.version ?? 1}
-                        </span>
-                      </Td>
-                      <Td>{d.category}</Td>
-                      <Td>{d.number ?? "—"}</Td>
-                      <Td>
-                        {d.expiryDate ? day(d.expiryDate) : "—"}
-                        <span className="block">
-                          <Badge tone={EXPIRY[d.status][1]}>{EXPIRY[d.status][0]}</Badge>
-                        </span>
-                      </Td>
-                      <Td>
-                        <span className="flex flex-wrap gap-1">
-                          {v && <Badge tone={v[1]}>{v[0]}</Badge>}
-                          {actionBadges(d).map(([l, t]) => (
-                            <Badge key={l} tone={t}>
-                              {l}
-                            </Badge>
-                          ))}
-                          {!v && !d.needsSignature && !d.needsAck && <span className="text-subtle">—</span>}
-                        </span>
-                      </Td>
-                      <Td className="text-right">
-                        <Link href={`${base}?doc=${d.id}`} scroll={false} className={buttonClass.row}>
-                          Open
-                        </Link>
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          </div>
+          <ul className="-mx-5 -my-2">
+            {data.items.map((d) => {
+              const [label, tone] = primaryStatus(d);
+              const Icon = d.versions[0]?.mime.startsWith("image/") ? FileImage : d.versions[0]?.mime === "application/pdf" ? FileType : FileText;
+              return (
+                <li key={d.id} className="flex items-center gap-3 border-b border-line-soft px-5 py-3 last:border-0">
+                  <Icon className={`size-6 shrink-0 ${d.versions[0]?.mime === "application/pdf" ? "text-danger" : "text-primary"}`} strokeWidth={1.5} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                      {d.confidential && <Lock className="size-3.5 text-subtle" aria-label="Confidential" />}
+                      {d.name}
+                    </span>
+                    <span className="block truncate text-[11px] text-subtle">
+                      {[d.category, d.docType, d.number, d.expiryDate ? `Expires ${day(d.expiryDate)}` : null, `v${d.versions[0]?.version ?? 1}`].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  <Badge tone={tone}>{label}</Badge>
+                  <Link href={`${base}?doc=${d.id}`} scroll={false} aria-label={`Open ${d.name}`} className="rounded-md p-1.5 text-subtle hover:bg-canvas hover:text-ink">
+                    <MoreHorizontal className="size-5" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
         {data.hiddenConfidential > 0 && (
           <p className="mt-4 flex items-center gap-1.5 text-[11px] text-subtle">
