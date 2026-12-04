@@ -11,8 +11,8 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 | | |
 |---|---|
 | Branch | `feature/foundation` (all work is here; `master` only has the initial commit) |
-| Last commit | `ba6aed5` Documents list matches the Documents & Forms mockup |
-| Uncommitted | **The Forms module.** Finished and its own e2e suite passes, but the final full test run was interrupted (see §8). Commit it first (§9, step 1). |
+| Last commit | `81cc035` Forms module, plan-gated modules, and date-proof e2e |
+| Uncommitted | Nothing finished is uncommitted. Work in progress is listed in §8. |
 | Remote | **None.** The repository exists only on the previous developer's machine. Push it to a shared remote before anything else. |
 | Lead's feedback | About 40% of the 1 Dec 2026 spec is built (by effort). The pay rules engine, NFC, native apps, payroll integrations and several modules remain. |
 
@@ -33,7 +33,7 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 | Admin 2FA | Admins and super admins confirm sign-in by SMS, email code or authenticator app (TOTP with QR); Settings → Security | `src/lib/auth/mfa.ts`, `src/lib/auth/totp.ts`, `src/app/login/verify` |
 | Documents | Per-person documents: categories, versions, expiry, verification, e-signature, acknowledgement, confidential (admin-only), logged downloads, expiry reminders job, staff My documents | `src/lib/documents`, `src/app/(app)/people/document*`, `src/app/documents/[id]`, `scripts/document-reminders.ts` |
 
-### Built, not yet committed
+### Forms (committed 5 Dec)
 
 | Area | What works | Code |
 |---|---|---|
@@ -166,9 +166,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 
 ## 8. Known issues and loose ends
 
-- **Forms is uncommitted.** Its suite passed. The last full e2e run passed timesheets → signup, then stopped (memory) before the documents and forms suites. The documents suite needs a re-run because the Documents tab gained Documents/Forms sub-tabs. The production build hasn't been run since Forms.
-- **The dev database may be half-seeded** from the interrupted run. Run `pnpm db:seed`.
-- **"My forms" shows in the staff sidebar on every plan.** `employeeNav()` isn't plan-aware yet, while the Forms module is only on Mobile and ZKTeco.
+- **Plan-dependent modules are blocked on the server** with `requireModule(tenantId, key)` (`src/lib/modules.ts`). Use it on every page and action of a new plan-dependent module.
 - **Scheduled jobs aren't scheduled.** `pnpm docs:reminders` (document expiry reminders) and `pnpm purge:locations` must run daily from cron on the server. Form occurrences are created when forms pages load, so they don't need a job.
 - **Payments, emails and SMS are simulated** until providers are connected (see §3 and §7).
 - **ABN** is only checksum-validated; live ABN Lookup needs a GUID.
@@ -179,10 +177,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 
 ## 9. Suggested next steps
 
-1. **Push the repo to a shared remote**, then commit Forms.
-   - Restart the tunnel and dev server.
-   - Run `pnpm db:seed`, `pnpm e2e documents`, `pnpm e2e forms` and `pnpm build`.
-   - Scan the staged files for secrets and commit.
+1. **Push the repo to a shared remote.**
 2. **People → Clock-In & Access:** mobile access status and invites, per-person clock-in settings, module access, access history.
 3. **People → Payroll tab:** pay category mapping, period summaries, export history.
 4. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
