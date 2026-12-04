@@ -1,0 +1,193 @@
+# ShiftNovi handover
+
+Handover from the current developer to the incoming team, **5 Dec 2026**. Read this first, then `README.md` (setup) and `../docs/FEEDBACK_2026-12-01_LEAD.md` (the lead's requirements and their status).
+
+ShiftNovi is workforce management for Australian businesses: people, rostering, attendance (ZKTeco terminals, browser/mobile geofence, NFC later), timesheets, leave, documents and forms, billing. It is a multi-tenant SaaS on Next.js 16 and PostgreSQL.
+
+---
+
+## 1. Where things stand
+
+| | |
+|---|---|
+| Branch | `feature/foundation` (all work is here; `master` only has the initial commit) |
+| Last commit | `ba6aed5` Documents list matches the Documents & Forms mockup |
+| Uncommitted | **The Forms module.** Finished and its own e2e suite passes, but the final full test run was interrupted (see §8). Commit it first (§9, step 1). |
+| Remote | **None.** The repository exists only on the previous developer's machine. Push it to a shared remote before anything else. |
+| Lead's feedback | About 40% of the 1 Dec 2026 spec is built (by effort). The pay rules engine, NFC, native apps, payroll integrations and several modules remain. |
+
+### Built and committed
+
+| Area | What works | Code |
+|---|---|---|
+| Foundation | Tenancy with row-level security, roles (admin, manager, employee, super admin), audit log, notifications, reports with CSV export | `src/db`, `src/lib/*` |
+| ZKTeco terminals | PUSH protocol endpoints, device commands, terminal simulator | `src/app/iclock`, `src/lib/zk`, `scripts/zk-sim.ts` |
+| Roster | Weekly grid, shift editor, copy last week, publish, open-shift claims; blocks shifts on leave, unavailability and blocking work restrictions | `src/app/(app)/roster` |
+| Timesheets | Pay-period list, detail, punch edits with reason, approve, lock/unlock, exceptions | `src/app/(app)/timesheets`, `src/lib/timesheets` |
+| Leave | Requests, approvals, calendar, roster overlay | `src/app/(app)/leave`, `src/lib/leave` |
+| Staff web (`/me`) | Clock in with map and geofence, my roster, open shifts, timesheets, leave, profile & privacy, my documents, my forms | `src/app/(app)/me` |
+| Navigation | Grouped sidebar (Workforce / Operations / Admin / Insights), plan-based module visibility, account menu, Customise Sidebar | `src/lib/nav.ts` |
+| People | List with filters, Add Person by type, 7 horizontal profile tabs. Personal, Employment and Availability are complete; Pay, Clock-In & Access and Payroll are first versions | `src/app/(app)/people`, `src/lib/people` |
+| Sign-up & plans | Sign-up (bright-blue palette), 3 plans with set-up pages, live pricing, checkout, free trial (Mobile), Billing page, GST tax invoices | `src/app/signup`, `src/lib/billing`, `src/app/(app)/billing` |
+| Set Up Guide | 5-step guide on the dashboard, inline organisation step (ABN checksum, logo) | `src/app/(app)/dashboard/setup-*`, `src/lib/setup-guide.ts` |
+| Admin 2FA | Admins and super admins confirm sign-in by SMS, email code or authenticator app (TOTP with QR); Settings → Security | `src/lib/auth/mfa.ts`, `src/lib/auth/totp.ts`, `src/app/login/verify` |
+| Documents | Per-person documents: categories, versions, expiry, verification, e-signature, acknowledgement, confidential (admin-only), logged downloads, expiry reminders job, staff My documents | `src/lib/documents`, `src/app/(app)/people/document*`, `src/app/documents/[id]`, `scripts/document-reminders.ts` |
+
+### Built, not yet committed
+
+| Area | What works | Code |
+|---|---|---|
+| Forms | Admin Forms module (Mobile and ZKTeco plans): template builder (15 field types, required, conditional questions, versioning), publish/archive, assignment (people, role, site, team, employment type, everyone; once/daily/weekly/monthly), on-demand forms (incident/hazard), review (approve, reject, ask for changes), staff My forms (draft, submit, signature pad, photo/file, location), profile Documents & Forms → Forms sub-tab | `src/lib/forms`, `src/app/(app)/forms`, `src/app/(app)/me/forms`, `src/components/forms`, `src/app/form-files`, migrations `0024`–`0025` |
+
+---
+
+## 2. Access you need
+
+Secrets are **not** in the repo. Ask the previous developer for these, and share them only through a password manager, never in chat or git:
+
+- **`CREDENTIALS.local.md`** (git-ignored, in the project root): dev logins, database credentials, `AUTH_SECRET`, tunnel details, the list of services still needed.
+- **SSH key `~/.ssh/shiftnovi_dev`**: only allows the database tunnel to the dev server.
+- **`.env.local`**: copy `.env.example` and fill in from the credentials file.
+- **Canva spec** (Sovanza admin Canva account), **Figma file** `d778wM0nNXzHCRFk6tNlMZ`.
+
+### Rules for the shared server (important)
+
+The dev database runs on the **shared Sovanza VPS**, alongside other projects.
+- Never restart PostgreSQL, never open port 5432 to the internet, never touch other databases.
+- Connect only through the SSH tunnel (`localhost:5433`).
+- The VPS root and aaPanel passwords were shared in chat earlier and **should be rotated** by whoever owns the server.
+- There is **no production deployment** yet.
+
+---
+
+## 3. Running it
+
+Follow `README.md`: tunnel → `.env.local` → `pnpm install` → `pnpm db:migrate` → `pnpm db:seed` → `pnpm dev` (http://localhost:3100).
+
+Seeded logins use the dev password in `README.md` / `CREDENTIALS.local.md`.
+
+Things that will surprise you:
+- **Admins must verify sign-in.** Asad (admin) and the super admin get a "Verify your sign-in" step. Email and SMS aren't connected, so **in development the code is shown on the page** (choose "Email verification code"). This never happens in production. Managers and employees sign in with just a password.
+- **Restart the dev server after changing `src/db/schema.ts`.** Turbopack sometimes keeps a stale schema in route bundles, and new tables show up as `undefined` at runtime (e.g. "Cannot read properties of undefined (reading 'Symbol(drizzle:Columns)')").
+- **Run `pnpm exec next typegen` after adding routes**, otherwise `PageProps<"/new/route">` fails to typecheck.
+- **Memory:** the dev server, Chrome (for e2e) and the tunnel together need a few GB free. On the previous machine Claude Code stopped them several times when memory ran low.
+- **Payments are simulated in development.** Stripe isn't connected; `/signup/payment` shows a "Simulate successful payment (development)" button, which is hidden in production.
+
+---
+
+## 4. How the code is organised
+
+See "Project structure" in `README.md`. The essentials:
+
+- **Tenancy.** Every tenant table has `tenant_id` and a row-level security policy (see `drizzle/0001_rls.sql`). Always query through:
+  - `withTenant(tenantId, tx => …)` for normal pages and actions;
+  - `asSystem(tx => …)` only for sign-in, sign-up, cross-tenant jobs and the super-admin console.
+  - Inside a transaction run queries one at a time (or with `sequential([...])`), **never `Promise.all`**.
+- **New tables** need a Drizzle migration plus a custom RLS migration:
+  1. `pnpm exec drizzle-kit generate --name x`
+  2. `pnpm exec drizzle-kit generate --custom --name x_rls`
+  3. Copy the policy pattern from `drizzle/0025_forms_rls.sql`.
+  4. Run `pnpm db:migrate`.
+- **Next.js 16 / Cache Components.** Anything reading the session, cookies, params or searchParams must sit inside `<Suspense>` or be in a page under `(app)` (whose layout already wraps it). Each route segment has a `loading.tsx`. Read `node_modules/next/dist/docs/` before using unfamiliar APIs; this Next version differs from older ones (see `AGENTS.md`).
+- **Server actions** live in `actions.ts` next to the page. Patterns:
+  - `ActionForm` (in `@/components/ui`) for simple forms returning `{ error | ok | link }`;
+  - `useKeepValuesAction` for long forms, so typed values survive validation errors.
+  - Server components can't pass functions to client components: pass strings (e.g. `fileBase`), not callbacks.
+- **Design system:** import from `@/components/ui` (Card, Badge, Notice, Field, fieldClass, Table, Drawer, Modal, PillTabs, ActionForm…). Brand tokens are in `src/app/globals.css`; the bright-blue `auth-*` tokens are for the sign-in and sign-up pages.
+- **Pure rules are separate from database code.** `src/lib/<feature>/rules.ts` (or `calc.ts`) holds testable logic: pricing, TOTP, ABN, documents, forms, timesheets. `index.ts` holds database loaders and is `server-only`.
+- **Files** are stored in the `files` table (bytea).
+  - `/files/[id]` serves images (photos, logos) only.
+  - Documents go through `/documents/[id]` (confidentiality and download log).
+  - Form answers go through `/form-files/[requestId]/[fieldId]`.
+- **Email and SMS** go through `src/lib/messaging` (an outbox table). Without a provider, messages are stored as `not_configured`.
+- **Plans and modules:** `src/lib/nav.ts` `MODULES` sets each module's group, plans, role and `built` flag. Unbuilt modules stay hidden. `planHas(plan, key)` decides plan-dependent features.
+
+---
+
+## 5. Testing
+
+| Command | What it does |
+|---|---|
+| `pnpm typecheck` · `pnpm lint` | Must be clean before committing |
+| `pnpm format` | Prettier. Run it twice; the second run should change nothing |
+| `pnpm test` | Unit tests (Vitest), 59 tests |
+| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
+| `pnpm build` | Production build. Run it before committing larger changes |
+
+Conventions:
+- **E2e suites:** scope submit selectors to `main form` or `[role=dialog]`, because the sidebar sign-out button is also a submit. Wait for streamed content with `waitForSelector` or text instead of fixed sleeps, and avoid hard-coded dates (see `leave.ts`).
+- **Commits:** one per verified feature. Before committing, check the staged files for secrets (`.env*`, `CREDENTIALS.local.md` and `shots/` are git-ignored).
+
+---
+
+## 6. Requirements and decisions
+
+| File (in `../docs/`) | Use |
+|---|---|
+| `FEEDBACK_2026-12-01_LEAD.md` | **The master checklist** of the lead's spec: open questions, every area with ✅ / 🟡 / ⬜ status, suggested build order |
+| `Shift Novi Canva 2026-12-03.pdf` + `FEEDBACK_canva_2026-12-03.txt` | Latest full spec (82 pages) and its extracted text |
+| `FEEDBACK_CHANGES_2026-12-03.md` | What changed between the 1 Dec and 3 Dec Canva versions (only mockups; no requirements) |
+| `Shift Novi.pdf` | First 15-page mockup PDF (sign-up, plans, set-up pages, People) |
+| `REQUIREMENTS.md`, `FIGMA_SCREEN_SPEC.md`, `SCREEN_GUIDE.md` | Original requirements and Figma screen notes (before the Dec 2026 spec) |
+| `Attendance PUSH Communication Protocol 20250429.pdf` | ZKTeco PUSH protocol |
+
+Decisions taken where the spec was unclear (all reversible):
+- **Profile layout:** 7 horizontal tabs, confirmed by the 3 Dec mockups.
+- **Mobile plan trial:** 1 month (written spec; the mockup says 7 days). Change `TRIAL_MONTHS` in `src/lib/billing/plans.ts`.
+- **ZKTeco checkout total:** $740 for 10 people plus 1 device. The mockup's $760 is a sum error.
+- **Sidebar order:** WORKFORCE above OPERATIONS (written spec; two mockups show the opposite).
+- **Prices:** $3 / $6 / $9 are the lead's placeholders, kept as constants in `src/lib/billing/plans.ts`.
+- **Super admins also use 2FA**, not only workspace admins.
+
+---
+
+## 7. Waiting on Sir Asad / the client
+
+The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list was drafted on 4 Dec (confirm with the previous developer whether it was sent). Check for replies first.
+- **Billing rules:**
+  - trial length;
+  - card details at the start or end of the trial, and what happens if they don't pay;
+  - annual plans paid upfront;
+  - mid-plan changes to the number of people;
+  - shipping for devices and NFC cards;
+  - seller name, ABN and email for tax invoices.
+- **Product decisions:**
+  - search bar: remove it or not;
+  - sidebar order;
+  - NFC wall tags, cards or both, and which reader;
+  - the "Workforce" label;
+  - where per-person Forms access lives on each plan.
+- **Award pay rules:** which awards first, and the data source (Fair Work or a paid provider).
+- **Native iOS/Android apps:** confirmation, plus Apple Developer and Google Play accounts.
+- **Hosting in Australia:** the screens claim it, but the current dev server is not in Australia.
+- **Accounts to set up:** Stripe, email provider, SMS provider, Xero, MYOB, QuickBooks, ABN Lookup GUID, AI provider, map provider. The environment variables the code expects are listed in `CREDENTIALS.local.md`: `STRIPE_SECRET_KEY`, `EMAIL_PROVIDER_KEY`, `SMS_PROVIDER_KEY`, `SELLER_NAME`, `SELLER_ABN`, `SELLER_EMAIL`.
+
+---
+
+## 8. Known issues and loose ends
+
+- **Forms is uncommitted.** Its suite passed. The last full e2e run passed timesheets → signup, then stopped (memory) before the documents and forms suites. The documents suite needs a re-run because the Documents tab gained Documents/Forms sub-tabs. The production build hasn't been run since Forms.
+- **The dev database may be half-seeded** from the interrupted run. Run `pnpm db:seed`.
+- **"My forms" shows in the staff sidebar on every plan.** `employeeNav()` isn't plan-aware yet, while the Forms module is only on Mobile and ZKTeco.
+- **Scheduled jobs aren't scheduled.** `pnpm docs:reminders` (document expiry reminders) and `pnpm purge:locations` must run daily from cron on the server. Form occurrences are created when forms pages load, so they don't need a job.
+- **Payments, emails and SMS are simulated** until providers are connected (see §3 and §7).
+- **ABN** is only checksum-validated; live ABN Lookup needs a GUID.
+- **Uploads aren't virus-scanned**, though file type and content are checked. A scanning service is still needed.
+- **Pay Conditions** only has the base hourly rate. The timesheet engine uses simple workspace rules (Settings → Timesheet rules), not awards.
+
+---
+
+## 9. Suggested next steps
+
+1. **Push the repo to a shared remote**, then commit Forms.
+   - Restart the tunnel and dev server.
+   - Run `pnpm db:seed`, `pnpm e2e documents`, `pnpm e2e forms` and `pnpm build`.
+   - Scan the staged files for secrets and commit.
+2. **People → Clock-In & Access:** mobile access status and invites, per-person clock-in settings, module access, access history.
+3. **People → Payroll tab:** pay category mapping, period summaries, export history.
+4. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
+5. **Reports:** late, absent, missing punches, documents and forms; Excel and PDF export.
+6. **Documents extras:** document requests, bulk upload, roster warnings for missing or expired mandatory documents, exports.
+7. **Groundwork for the pay rules engine** (Pay Conditions screens, admin-entered rules, public holidays) until the award data source is confirmed.
+
+The NFC module, native apps, live payroll sync, real payments, emails and SMS all depend on §7.

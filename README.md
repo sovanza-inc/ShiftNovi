@@ -1,6 +1,6 @@
 # ShiftNovi
 
-Workforce management for Australian teams: rostering, attendance (ZKTeco terminals + mobile geofenced clock-in), leave, timesheets and payroll hand-off. Requirements live in `../docs/REQUIREMENTS.md`; screens in the Figma file `d778wM0nNXzHCRFk6tNlMZ`.
+Workforce management for Australian teams: rostering, attendance (ZKTeco terminals + mobile geofenced clock-in), leave, timesheets and payroll hand-off. **New to the project? Start with [`HANDOVER.md`](HANDOVER.md).** Requirements live in `../docs/REQUIREMENTS.md` and the lead's Dec 2026 spec in `../docs/FEEDBACK_2026-12-01_LEAD.md`; screens in the Figma file `d778wM0nNXzHCRFk6tNlMZ`.
 
 ## Stack
 
