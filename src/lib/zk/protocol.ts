@@ -1,6 +1,6 @@
 import { zonedToUtc } from "@/lib/dates";
 // ZKTeco "PUSH" (ADMS) protocol: pure parsing and formatting, no I/O.
-// Section numbers refer to docs/Attendance PUSH Communication Protocol 20250429.pdf.
+// Section numbers refer to docs/reference/Attendance PUSH Communication Protocol 20250429.pdf.
 
 export type PunchType = "in" | "out" | "break_start" | "break_end" | "ot_in" | "ot_out" | "unspecified";
 export type VerifyMode = "face" | "fingerprint" | "card" | "password" | "palm" | "other";

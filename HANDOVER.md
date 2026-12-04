@@ -1,6 +1,6 @@
 # ShiftNovi handover
 
-Handover from the current developer to the incoming team, **5 Dec 2026**. Read this first, then `README.md` (setup) and `../docs/FEEDBACK_2026-12-01_LEAD.md` (the lead's requirements and their status).
+Handover from the current developer to the incoming team, **5 Dec 2026**. Read this first, then `README.md` (setup) and `../docs/lead-feedback/FEEDBACK_2026-12-01_LEAD.md` (the lead's requirements and their status).
 
 ShiftNovi is workforce management for Australian businesses: people, rostering, attendance (ZKTeco terminals, browser/mobile geofence, NFC later), timesheets, leave, documents and forms, billing. It is a multi-tenant SaaS on Next.js 16 and PostgreSQL.
 
@@ -122,14 +122,14 @@ Conventions:
 
 ## 6. Requirements and decisions
 
-| File (in `../docs/`) | Use |
+| File (in `../docs/`; logos are in `brand/`) | Use |
 |---|---|
-| `FEEDBACK_2026-12-01_LEAD.md` | **The master checklist** of the lead's spec: open questions, every area with ✅ / 🟡 / ⬜ status, suggested build order |
-| `Shift Novi Canva 2026-12-03.pdf` + `FEEDBACK_canva_2026-12-03.txt` | Latest full spec (82 pages) and its extracted text |
-| `FEEDBACK_CHANGES_2026-12-03.md` | What changed between the 1 Dec and 3 Dec Canva versions (only mockups; no requirements) |
-| `Shift Novi.pdf` | First 15-page mockup PDF (sign-up, plans, set-up pages, People) |
-| `REQUIREMENTS.md`, `FIGMA_SCREEN_SPEC.md`, `SCREEN_GUIDE.md` | Original requirements and Figma screen notes (before the Dec 2026 spec) |
-| `Attendance PUSH Communication Protocol 20250429.pdf` | ZKTeco PUSH protocol |
+| `lead-feedback/FEEDBACK_2026-12-01_LEAD.md` | **The master checklist** of the lead's spec: open questions, every area with ✅ / 🟡 / ⬜ status, suggested build order |
+| `lead-feedback/Shift Novi Canva 2026-12-03.pdf` + `FEEDBACK_canva_2026-12-03.txt` | Latest full spec (82 pages) and its extracted text |
+| `lead-feedback/FEEDBACK_CHANGES_2026-12-03.md` | What changed between the 1 Dec and 3 Dec Canva versions (only mockups; no requirements) |
+| `lead-feedback/Shift Novi.pdf` | First 15-page mockup PDF (sign-up, plans, set-up pages, People) |
+| `requirements/` (`REQUIREMENTS.md`, `FIGMA_SCREEN_SPEC.md`, `SCREEN_GUIDE.md`, proposal PDF, original brief images) | Original requirements and Figma screen notes (before the Dec 2026 spec) |
+| `reference/Attendance PUSH Communication Protocol 20250429.pdf` | ZKTeco PUSH protocol |
 
 Decisions taken where the spec was unclear (all reversible):
 - **Profile layout:** 7 horizontal tabs, confirmed by the 3 Dec mockups.

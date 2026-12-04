@@ -1,6 +1,6 @@
 # ShiftNovi
 
-Workforce management for Australian teams: rostering, attendance (ZKTeco terminals + mobile geofenced clock-in), leave, timesheets and payroll hand-off. **New to the project? Start with [`HANDOVER.md`](HANDOVER.md).** Requirements live in `../docs/REQUIREMENTS.md` and the lead's Dec 2026 spec in `../docs/FEEDBACK_2026-12-01_LEAD.md`; screens in the Figma file `d778wM0nNXzHCRFk6tNlMZ`.
+Workforce management for Australian teams: rostering, attendance (ZKTeco terminals + mobile geofenced clock-in), leave, timesheets and payroll hand-off. **New to the project? Start with [`HANDOVER.md`](HANDOVER.md).** Requirements live in `../docs/requirements/REQUIREMENTS.md` and the lead's Dec 2026 spec in `../docs/lead-feedback/FEEDBACK_2026-12-01_LEAD.md`; screens in the Figma file `d778wM0nNXzHCRFk6tNlMZ`.
 
 ## Stack
 
@@ -72,7 +72,7 @@ Conventions:
 - **Tenant isolation.** Every customer-owned table has `tenant_id` and a Postgres row-level security policy (`drizzle/0001_rls.sql`). Query tenant data only through `withTenant(tenantId, tx => …)`; use `asSystem` only for sign-in, terminal ingestion and the super-admin console.
 - **Who is signed in.** `getContext()` / `requireRole()` / `requireSuperAdmin()` in `src/lib/auth/session.ts`. Admins pass every manager check. `src/proxy.ts` only does an optimistic cookie check.
 - **Cache Components.** Anything that reads the session sits inside a `<Suspense>` boundary (layouts render a `Shell` inside one; `loading.tsx` covers pages).
-- **Terminals (ZKTeco PUSH).** `src/app/iclock/*` implements the terminal side of the protocol in `docs/Attendance PUSH Communication Protocol 20250429.pdf`: handshake (`GET /iclock/cdata`), punches and operation log (`POST /iclock/cdata?table=ATTLOG|OPERLOG|options`), command polling (`/iclock/getrequest`), command results (`/iclock/devicecmd`) and `/iclock/ping`. Parsing is pure and unit-tested in `src/lib/zk/protocol.ts`; database writes are in `src/lib/zk/ingest.ts`. Only registered serial numbers are accepted; others are listed as unknown terminals. The handshake never asks for photos, fingerprints or faces, and card numbers / passwords in user lines are dropped.
+- **Terminals (ZKTeco PUSH).** `src/app/iclock/*` implements the terminal side of the protocol in `docs/reference/Attendance PUSH Communication Protocol 20250429.pdf`: handshake (`GET /iclock/cdata`), punches and operation log (`POST /iclock/cdata?table=ATTLOG|OPERLOG|options`), command polling (`/iclock/getrequest`), command results (`/iclock/devicecmd`) and `/iclock/ping`. Parsing is pure and unit-tested in `src/lib/zk/protocol.ts`; database writes are in `src/lib/zk/ingest.ts`. Only registered serial numbers are accepted; others are listed as unknown terminals. The handshake never asks for photos, fingerprints or faces, and card numbers / passwords in user lines are dropped.
 - **Try it without hardware:** `pnpm zk:sim` acts as the Head Office terminal (handshake, users, events, two punches, then polls for commands). `pnpm zk:sim --sn ANY123` shows an unregistered terminal being refused.
 - **Real terminals** need to reach the server over the internet: set the terminal's Cloud Server address to the public host name and port (HTTPS in production).
 
