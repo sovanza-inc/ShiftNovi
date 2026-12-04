@@ -785,3 +785,84 @@ export const documentVersions = pgTable(
   },
   (t) => [uniqueIndex("document_versions_uq").on(t.documentId, t.version)],
 );
+
+// Forms module (lead spec D7 part B, §17). Templates are built centrally; each person gets one form_request per
+// occurrence (one-time, recurring, or on demand), which carries their answers and the review outcome.
+export type FormFieldType =
+  "short_text" | "long_text" | "number" | "date" | "time" | "dropdown" | "multiple_choice" | "checkboxes" | "yes_no" | "pass_fail" | "rating" | "signature" | "photo" | "file" | "location";
+export type FormField = { id: string; type: FormFieldType; label: string; required: boolean; help?: string; options?: string[]; showIf?: { fieldId: string; equals: string } };
+export type FormTarget = { kind: "everyone" | "people" | "role" | "site" | "team" | "employment_type"; values: string[] };
+
+export const formTemplateStatusEnum = pgEnum("form_template_status", ["draft", "active", "archived"]);
+
+export const formTemplates = pgTable("form_templates", {
+  id: id(),
+  tenantId: tenantId(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  description: text("description"),
+  fields: jsonb("fields").$type<FormField[]>().notNull().default([]),
+  requiresApproval: boolean("requires_approval").notNull().default(false),
+  // Incident and hazard reports: anyone can submit without an assignment.
+  onDemand: boolean("on_demand").notNull().default(false),
+  status: formTemplateStatusEnum("status").notNull().default("draft"),
+  version: integer("version").notNull().default(1),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const formRecurrenceEnum = pgEnum("form_recurrence", ["once", "daily", "weekly", "monthly"]);
+
+export const formAssignments = pgTable("form_assignments", {
+  id: id(),
+  tenantId: tenantId(),
+  templateId: uuid("template_id")
+    .notNull()
+    .references(() => formTemplates.id, { onDelete: "cascade" }),
+  target: jsonb("target").$type<FormTarget>().notNull(),
+  recurrence: formRecurrenceEnum("recurrence").notNull().default("once"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date"),
+  // Due this many days after each occurrence starts.
+  dueDays: integer("due_days").notNull().default(7),
+  active: boolean("active").notNull().default(true),
+  assignedBy: uuid("assigned_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
+export const formSubmissionStatusEnum = pgEnum("form_submission_status", ["not_started", "in_progress", "submitted", "cancelled"]);
+export const formReviewStatusEnum = pgEnum("form_review_status", ["not_required", "pending", "approved", "rejected", "correction_requested"]);
+
+export const formRequests = pgTable(
+  "form_requests",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => formTemplates.id, { onDelete: "cascade" }),
+    assignmentId: uuid("assignment_id").references(() => formAssignments.id, { onDelete: "set null" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    occurrence: date("occurrence").notNull(),
+    dueDate: date("due_date"),
+    status: formSubmissionStatusEnum("status").notNull().default("not_started"),
+    review: formReviewStatusEnum("review").notNull().default("not_required"),
+    answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
+    // The template's fields when submitted, so later template edits never change a past submission.
+    fieldsSnapshot: jsonb("fields_snapshot").$type<FormField[]>(),
+    draftSavedAt: timestamp("draft_saved_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("form_requests_employee_idx").on(t.tenantId, t.employeeId),
+    // One request per person per assignment occurrence (recurring forms keep a record per occurrence).
+    uniqueIndex("form_requests_occurrence_uq").on(t.assignmentId, t.employeeId, t.occurrence),
+  ],
+);

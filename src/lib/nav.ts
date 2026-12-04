@@ -36,7 +36,7 @@ const MODULES: Module[] = [
   { key: "visitors", group: "Operations", href: "/visitors", label: "Visitors", icon: "user", plans: ["zkteco"], built: false, role: "manager", optional: true },
   { key: "messaging", group: "Admin", href: "/messaging", label: "Messaging", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
   { key: "tasks", group: "Admin", href: "/tasks", label: "Tasks", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
-  { key: "forms", group: "Admin", href: "/forms", label: "Forms", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "forms", group: "Admin", href: "/forms", label: "Forms", icon: "file", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "reports", group: "Insights", href: "/reports", label: "Reports", icon: "chart", built: true, role: "manager", optional: true },
   { key: "novi-ai", group: "Insights", href: "/assistant", label: "Novi AI", icon: "sparkles", built: true, role: "manager", optional: true },
 ];
@@ -45,6 +45,9 @@ const MODULES: Module[] = [
 export function availableModules(role: Role, plan: PlanCode) {
   return MODULES.filter((m) => m.built && (!m.plans || m.plans.includes(plan)) && (m.role === "manager" || role === "admin"));
 }
+
+/** Whether a plan includes a built module (e.g. Forms → the "Documents & Forms" profile tab). */
+export const planHas = (plan: PlanCode, key: string) => MODULES.some((m) => m.key === key && m.built && (!m.plans || m.plans.includes(plan)));
 
 /** Staff sidebar grouped as in the spec, minus shortcuts the user hid (Customise Sidebar). Empty groups are dropped. */
 export function staffNav(role: Role, plan: PlanCode, hidden: string[] = []): NavGroup[] {
@@ -85,14 +88,15 @@ const employee: NavGroup[] = [
     label: "Account",
     items: [
       { key: "my-documents", href: "/me/documents", label: "My documents", icon: "file" },
-      { key: "forms", href: "/me/forms", label: "Starter forms", icon: "file" },
+      { key: "forms", href: "/me/forms", label: "My forms", icon: "file" },
       { key: "profile", href: "/me/profile", label: "Profile & privacy", icon: "user" },
       { key: "help", href: "/me/help", label: "Help assistant", icon: "sparkles" },
     ],
   },
 ];
 
-export const employeeNav = () => employee;
+/** Staff (/me) sidebar. Links to modules outside the workspace's plan are left out (e.g. My forms on the NFC plan). */
+export const employeeNav = (plan: PlanCode): NavGroup[] => employee.map((g) => ({ ...g, items: g.items.filter((i) => i.key !== "forms" || planHas(plan, "forms")) }));
 
 export const platformNav: NavGroup[] = [
   {

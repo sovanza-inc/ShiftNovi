@@ -10,7 +10,8 @@ export function useKeepValuesAction<S>(fn: (prev: Awaited<S>, form: FormData) =>
   const [state, dispatch, pending] = useActionState<S, FormData>(fn, initial as Awaited<S>);
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
+    // Include the clicked button's name/value (e.g. intent=draft vs intent=submit).
+    const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
     startTransition(() => dispatch(data));
   };
   return [state, onSubmit, pending] as const;

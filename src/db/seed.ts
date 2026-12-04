@@ -539,6 +539,97 @@ async function main() {
       });
     }
 
+    // Forms module (D7 part B): three starter forms, assigned so the demo has pending, overdue and completed forms.
+    const [induction, inspection] = await tx
+      .insert(s.formTemplates)
+      .values([
+        {
+          tenantId: tenant.id,
+          name: "Safety induction",
+          category: "Safety",
+          description: "Confirm you understand site safety before your first shift.",
+          status: "active" as const,
+          requiresApproval: true,
+          createdBy: asad.id,
+          fields: [
+            { id: "ppe", type: "checkboxes" as const, label: "Which PPE do you have?", required: true, options: ["Gloves", "Safety glasses", "Hi-vis vest", "Steel-cap boots"] },
+            { id: "chem", type: "yes_no" as const, label: "Have you read the chemical safety data sheets?", required: true },
+            { id: "chemwhy", type: "long_text" as const, label: "What stopped you?", required: true, showIf: { fieldId: "chem", equals: "No" } },
+            { id: "sign", type: "signature" as const, label: "Signature", required: true },
+          ],
+        },
+        {
+          tenantId: tenant.id,
+          name: "Vehicle inspection",
+          category: "Inspection",
+          status: "active" as const,
+          createdBy: asad.id,
+          fields: [
+            { id: "rego", type: "short_text" as const, label: "Vehicle registration", required: true },
+            { id: "km", type: "number" as const, label: "Odometer (km)", required: true },
+            { id: "tyres", type: "pass_fail" as const, label: "Tyres", required: true },
+            { id: "lights", type: "pass_fail" as const, label: "Lights and indicators", required: true },
+            { id: "notes", type: "long_text" as const, label: "Defects found", required: false },
+          ],
+        },
+        {
+          tenantId: tenant.id,
+          name: "Incident report",
+          category: "Incident & hazard",
+          status: "active" as const,
+          onDemand: true,
+          requiresApproval: true,
+          createdBy: asad.id,
+          fields: [
+            { id: "when", type: "date" as const, label: "Date of incident", required: true },
+            { id: "what", type: "long_text" as const, label: "What happened?", required: true },
+            { id: "injury", type: "yes_no" as const, label: "Was anyone injured?", required: true },
+            { id: "where", type: "location" as const, label: "Location", required: false },
+            { id: "photo", type: "photo" as const, label: "Photo", required: false },
+          ],
+        },
+      ])
+      .returning();
+    const [inductionAll] = await tx
+      .insert(s.formAssignments)
+      .values([
+        {
+          tenantId: tenant.id,
+          templateId: induction.id,
+          target: { kind: "everyone" as const, values: [] },
+          recurrence: "once" as const,
+          startDate: addDays(today, -10),
+          dueDays: 7,
+          assignedBy: asad.id,
+        },
+        {
+          tenantId: tenant.id,
+          templateId: inspection.id,
+          target: { kind: "people" as const, values: [emp("Sarah").id] },
+          recurrence: "weekly" as const,
+          startDate: addDays(today, -1),
+          dueDays: 2,
+          assignedBy: priya.id,
+        },
+      ])
+      .returning();
+    // Noah has already completed his induction.
+    await tx.insert(s.formRequests).values({
+      tenantId: tenant.id,
+      templateId: induction.id,
+      assignmentId: inductionAll.id,
+      employeeId: emp("Noah").id,
+      occurrence: addDays(today, -10),
+      dueDate: addDays(today, -3),
+      status: "submitted" as const,
+      review: "approved" as const,
+      answers: { ppe: ["Gloves", "Hi-vis vest"], chem: "Yes" },
+      fieldsSnapshot: induction.fields,
+      submittedAt: new Date(now.getTime() - 9 * 86400_000),
+      reviewedBy: priya.id,
+      reviewedAt: new Date(now.getTime() - 8 * 86400_000),
+    });
+
     console.log(`Seeded ${shiftRows.length} shifts and ${punchRows.length} punches (today in Sydney: ${today}, midnight ${startOfToday(TZ).toISOString()}).`);
   });
 

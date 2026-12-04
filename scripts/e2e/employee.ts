@@ -50,8 +50,9 @@ async function main() {
   await clickAndWait(sarah, "button::-p-text(Claim shift)");
   expect((await text(sarah)).includes("Waiting for manager"), "Claim is pending");
 
-  // Manager approves it from the roster drawer.
-  await go(priya, "/roster");
+  // Manager approves it from the roster drawer. The seeded open shift is two days ahead, which may be next week.
+  const claimDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date(Date.now() + 2 * 86400_000));
+  await go(priya, `/roster?week=${claimDay}`);
   expect((await text(priya)).includes("1 claim to review"), "Roster flags the claim");
   const href = await priya.evaluate(() => [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("claim to review"))?.getAttribute("href"));
   await go(priya, href!);

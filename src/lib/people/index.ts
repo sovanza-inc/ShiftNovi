@@ -1,4 +1,5 @@
 import "server-only";
+import { planHas, planOf } from "@/lib/nav";
 import { and, asc, desc, eq, gte, ilike, inArray, or, type SQL } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
 import { auditLog, availabilityPeriods, deviceUsers, devices, employees, leaveRequests, leaveTypes, sites, teams, tenants, users } from "@/db/schema";
@@ -69,7 +70,7 @@ export async function loadPerson(tx: Tx, tenantId: string, id: string) {
   const login = person.userId ? (await tx.select({ email: users.email, lastLoginAt: users.lastLoginAt }).from(users).where(eq(users.id, person.userId)))[0] : null;
   return {
     person,
-    tabs: tabsFor(person.personType, { payroll: tenant.payrollAddon, forms: false }),
+    tabs: tabsFor(person.personType, { payroll: tenant.payrollAddon, forms: planHas(planOf(tenant.planCode), "forms") }),
     tenant,
     sites: siteRows,
     teams: teamRows,

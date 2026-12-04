@@ -1,10 +1,12 @@
-import { Archive, CircleAlert, CircleCheck, Clock, Download, FileImage, FileText, FileType, Lock, MoreHorizontal, Plus } from "lucide-react";
+import { Archive, CircleAlert, CircleCheck, ClipboardList, Clock, Download, FileImage, FileText, FileType, Lock, MoreHorizontal, Plus } from "lucide-react";
 import Link from "next/link";
 import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice } from "@/components/ui";
 import { daysUntil, type personDocuments, type loadDocument } from "@/lib/documents";
 import { fmtSize, primaryStatus } from "@/lib/documents/labels";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
+import type { FormRequestRow } from "@/lib/forms";
 import { AddDocumentForm } from "./add-document-form";
+import { type FormsFilter, FormsSubTab } from "./forms-subtab";
 import { archiveDocument, uploadVersion, verifyDocument } from "./document-actions";
 import { Section } from "./profile-shell";
 
@@ -36,6 +38,8 @@ export function DocumentsTab({
   notice,
   rejecting,
   rejectError,
+  forms,
+  view,
 }: {
   employeeId: string;
   data: Data;
@@ -46,10 +50,38 @@ export function DocumentsTab({
   notice?: string;
   rejecting: boolean;
   rejectError: boolean;
+  /** Present when the plan includes Forms: adds the Forms sub-tab (§13). */
+  forms: { rows: FormRequestRow[]; filter: FormsFilter } | null;
+  view: "documents" | "forms";
 }) {
   const base = `/people/${employeeId}/documents`;
+  const subTabs = forms && (
+    <nav aria-label="Documents and forms" className="mb-4 flex gap-1 border-b border-line">
+      {(["documents", "forms"] as const).map((v) => (
+        <Link
+          key={v}
+          href={v === "documents" ? base : `${base}?view=forms`}
+          scroll={false}
+          aria-current={view === v ? "page" : undefined}
+          className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-[13px] font-medium ${view === v ? "border-primary text-primary" : "border-transparent text-subtle hover:text-ink"}`}
+        >
+          {v === "documents" ? <FileText className="size-4" /> : <ClipboardList className="size-4" />}
+          {v === "documents" ? "Documents" : "Forms"}
+        </Link>
+      ))}
+    </nav>
+  );
+  if (forms && view === "forms") {
+    return (
+      <>
+        {subTabs}
+        <FormsSubTab employeeId={employeeId} rows={forms.rows} filter={forms.filter} />
+      </>
+    );
+  }
   return (
     <>
+      {subTabs}
       {notice && <Notice>{notice}</Notice>}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <SummaryCard icon={<FileText className="size-4" />} label="Total documents" value={data.counts.total} tone="bg-pale text-primary" />
@@ -98,10 +130,6 @@ export function DocumentsTab({
             <Lock className="size-3.5" /> {data.hiddenConfidential} confidential document{data.hiddenConfidential === 1 ? " is" : "s are"} visible to admins only.
           </p>
         )}
-      </Section>
-
-      <Section title="Forms" className="mt-4">
-        <p className="text-xs text-subtle">Assigned forms (inductions, inspections, checklists) appear here once the Forms module is added.</p>
       </Section>
 
       {adding && (

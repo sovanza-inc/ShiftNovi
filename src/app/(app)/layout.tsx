@@ -36,16 +36,17 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const isStaff = active.role !== "employee";
 
   if (!isStaff) {
-    const [[me], unread] = await withTenant(active.tenantId, (tx) =>
+    const [[me], unread, [t]] = await withTenant(active.tenantId, (tx) =>
       sequential([
         tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)),
         unreadCount(tx, user.id),
+        tx.select({ planCode: tenants.planCode }).from(tenants).where(eq(tenants.id, active.tenantId)),
       ]),
     );
     return (
       <AppFrame
         sidebar={{
-          groups: employeeNav(),
+          groups: employeeNav(planOf(t?.planCode)),
           workspace: { name: shortName(active.tenantName), subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
           footer: <UserFooter name={user.name} subtitle={me?.site ? `Employee · ${me.site}` : "Employee"} photoUrl={me?.photoUrl ?? user.photoUrl} />,
         }}

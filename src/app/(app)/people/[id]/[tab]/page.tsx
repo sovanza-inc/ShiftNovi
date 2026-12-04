@@ -8,11 +8,13 @@ import { ymdIn } from "@/lib/dates";
 import { fmtAgo, fmtDayMonth, fmtLongDate } from "@/lib/format";
 import { planOf } from "@/lib/nav";
 import { loadDocument, personDocuments } from "@/lib/documents";
+import { listRequests, syncRequests } from "@/lib/forms";
 import { loadPerson, type PersonProfile } from "@/lib/people";
 import { PROFILE_TABS, type ProfileTab } from "@/lib/people/rules";
 import { addAvailabilityPeriod, addRestriction, removeAvailabilityPeriod, removeRestriction, savePayroll } from "../../actions";
 import { AvailabilityForm } from "../../availability-form";
 import { DocumentsTab } from "../../documents-tab";
+import type { FormsFilter } from "../../forms-subtab";
 import { EmploymentForm } from "../../employment-form";
 import { PayForm } from "../../pay-form";
 import { PersonalForm } from "../../personal-form";
@@ -38,7 +40,10 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
     tab === "documents"
       ? await withTenant(active.tenantId, async (tx) => {
           const viewer = { role: active.role, employeeId: null };
+          const formsOn = p.tabs.find((t) => t.key === "documents")?.label === "Documents & Forms";
+          if (formsOn) await syncRequests(tx, active.tenantId, today);
           return {
+            forms: formsOn ? { rows: await listRequests(tx, today, { employeeId: id }), filter: (sp.f === "completed" || sp.f === "pending" ? sp.f : "all") as FormsFilter } : null,
             data: await personDocuments(tx, active.tenantId, id, viewer, today),
             detail: docParam && /^[0-9a-f-]{36}$/.test(docParam) ? await loadDocument(tx, docParam, viewer) : null,
           };
@@ -115,6 +120,8 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
           notice={sp.added ? "Document added." : sp.archived ? "Document archived." : undefined}
           rejecting={sp.reject === "1"}
           rejectError={sp.error === "reason"}
+          forms={docs.forms}
+          view={sp.view === "forms" ? "forms" : "documents"}
         />
       )}
     </ProfileShell>

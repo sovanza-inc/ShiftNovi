@@ -114,7 +114,10 @@ export default async function MyRosterPage({ searchParams }: PageProps<"/me/rost
                           : ["Published", "info"];
                 return (
                   <tr key={d} className={cn("border-b border-line-soft", d === today && "bg-pale/40")}>
-                    <td className="h-12 px-4 text-[13px] font-medium text-ink">{fmtDay(d)}</td>
+                    <td className="h-12 px-4 text-[13px] font-medium text-ink">
+                      {fmtDay(d)}
+                      {d === today && <span className="ml-2 rounded bg-pale px-1.5 py-0.5 text-[10px] font-semibold text-primary">Today</span>}
+                    </td>
                     <td className="px-3 text-[13px] text-ink">
                       {shift.length ? shift.map((s) => `${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}`).join(", ") : away?.status === "approved" ? "On leave" : "Day off"}
                     </td>
