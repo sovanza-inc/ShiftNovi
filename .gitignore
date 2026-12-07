@@ -1,6 +1,17 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# ShiftNovi .gitignore
+# Never commit secrets: real values live in .env.local and CREDENTIALS.local.md (shared privately, not in git).
 
-# dependencies
+# --- Secrets and local config ---
+.env*
+!.env.example
+*.local.md
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.claude/settings.local.json
+
+# --- Dependencies ---
 /node_modules
 /.pnp
 .pnp.*
@@ -10,38 +21,29 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
-
-# next.js
+# --- Build output and caches ---
 /.next/
 /out/
-
-# production
 /build
+*.tsbuildinfo
+next-env.d.ts
+.vercel
 
-# misc
-.DS_Store
-*.pem
+# --- Tests ---
+/coverage
+# e2e screenshots and the test files written there (pnpm e2e)
+/shots/
 
-# debug
+# --- Logs ---
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
-!.env.example
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-# local secrets
-.env*.local
-CREDENTIALS.local.md
-/shots/
+# --- Editors and OS ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
