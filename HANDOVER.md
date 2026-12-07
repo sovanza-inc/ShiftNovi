@@ -11,7 +11,7 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 | | |
 |---|---|
 | Branch | `feature/foundation` (all work is here; `master` only has the initial commit) |
-| Last commit | `81cc035` Forms module, plan-gated modules, and date-proof e2e |
+| Last commit | `c4360d5` Payroll tab and company payroll mapping |
 | Uncommitted | Nothing finished is uncommitted. Work in progress is listed in §8. |
 | Remote | **None.** The repository exists only on the previous developer's machine. Push it to a shared remote before anything else. |
 | Lead's feedback | About 40% of the 1 Dec 2026 spec is built (by effort). The pay rules engine, NFC, native apps, payroll integrations and several modules remain. |
@@ -27,17 +27,19 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 | Leave | Requests, approvals, calendar, roster overlay | `src/app/(app)/leave`, `src/lib/leave` |
 | Staff web (`/me`) | Clock in with map and geofence, my roster, open shifts, timesheets, leave, profile & privacy, my documents, my forms | `src/app/(app)/me` |
 | Navigation | Grouped sidebar (Workforce / Operations / Admin / Insights), plan-based module visibility, account menu, Customise Sidebar | `src/lib/nav.ts` |
-| People | List with filters, Add Person by type, 7 horizontal profile tabs. Personal, Employment and Availability are complete; Pay, Clock-In & Access and Payroll are first versions | `src/app/(app)/people`, `src/lib/people` |
+| People | List with filters, Add Person by type, 7 horizontal profile tabs. Personal, Employment, Availability, Clock-In & Access and Payroll are built to the spec where possible; Pay Conditions has the base rate only | `src/app/(app)/people`, `src/lib/people` |
 | Sign-up & plans | Sign-up (bright-blue palette), 3 plans with set-up pages, live pricing, checkout, free trial (Mobile), Billing page, GST tax invoices | `src/app/signup`, `src/lib/billing`, `src/app/(app)/billing` |
 | Set Up Guide | 5-step guide on the dashboard, inline organisation step (ABN checksum, logo) | `src/app/(app)/dashboard/setup-*`, `src/lib/setup-guide.ts` |
 | Admin 2FA | Admins and super admins confirm sign-in by SMS, email code or authenticator app (TOTP with QR); Settings → Security | `src/lib/auth/mfa.ts`, `src/lib/auth/totp.ts`, `src/app/login/verify` |
 | Documents | Per-person documents: categories, versions, expiry, verification, e-signature, acknowledgement, confidential (admin-only), logged downloads, expiry reminders job, staff My documents | `src/lib/documents`, `src/app/(app)/people/document*`, `src/app/documents/[id]`, `scripts/document-reminders.ts` |
 
-### Forms (committed 5 Dec)
+### Added 5–7 Dec
 
 | Area | What works | Code |
 |---|---|---|
 | Forms | Admin Forms module (Mobile and ZKTeco plans): template builder (15 field types, required, conditional questions, versioning), publish/archive, assignment (people, role, site, team, employment type, everyone; once/daily/weekly/monthly), on-demand forms (incident/hazard), review (approve, reject, ask for changes), staff My forms (draft, submit, signature pad, photo/file, location), profile Documents & Forms → Forms sub-tab | `src/lib/forms`, `src/app/(app)/forms`, `src/app/(app)/me/forms`, `src/components/forms`, `src/app/form-files`, migrations `0024`–`0025` |
+| Clock-In & Access | Mobile access on/off, email/SMS invitations (resend, revoke, automatic app status), clock-in settings (organisation default or custom per person: GPS, geofence, photo, offline per clock-in/out, allow breaks), mobile module permissions by plan and person type, Access History. Browser clock-in follows these settings. Mobile Apps module (Operations) holds the organisation defaults and the outside-geofence rule | `src/lib/mobile`, `src/app/(app)/people/access-*`, `src/app/(app)/mobile-apps`, `src/components/mobile`, migration `0026` |
+| Payroll tab | Integration status, payroll employee ID, export eligibility and exclusion, pay categories with rates from Pay Conditions and mappings (company defaults in Settings → Payroll mapping, per-person overrides, statuses, audit), exports blocked while a category needs mapping. Production, Expenses, Mileage and Payroll History sections are placeholders until those modules / a payroll provider exist | `src/lib/payroll`, `src/app/(app)/people/payroll-*`, `src/app/(app)/settings/payroll`, migration `0027` |
 
 ---
 
@@ -110,8 +112,8 @@ See "Project structure" in `README.md`. The essentials:
 |---|---|
 | `pnpm typecheck` · `pnpm lint` | Must be clean before committing |
 | `pnpm format` | Prettier. Run it twice; the second run should change nothing |
-| `pnpm test` | Unit tests (Vitest), 59 tests |
-| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
+| `pnpm test` | Unit tests (Vitest), 69 tests |
+| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
 | `pnpm build` | Production build. Run it before committing larger changes |
 
 Conventions:
@@ -171,6 +173,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 - **Payments, emails and SMS are simulated** until providers are connected (see §3 and §7).
 - **ABN** is only checksum-validated; live ABN Lookup needs a GUID.
 - **Uploads aren't virus-scanned**, though file type and content are checked. A scanning service is still needed.
+- **Mobile app features** (photo verification, offline clocking, device registration and session revocation) are configured but only take effect once the native apps exist; browser clock-in applies GPS, geofence and breaks.
 - **Pay Conditions** only has the base hourly rate. The timesheet engine uses simple workspace rules (Settings → Timesheet rules), not awards.
 
 ---
@@ -178,11 +181,9 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 ## 9. Suggested next steps
 
 1. **Push the repo to a shared remote.**
-2. **People → Clock-In & Access:** mobile access status and invites, per-person clock-in settings, module access, access history.
-3. **People → Payroll tab:** pay category mapping, period summaries, export history.
-4. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
-5. **Reports:** late, absent, missing punches, documents and forms; Excel and PDF export.
-6. **Documents extras:** document requests, bulk upload, roster warnings for missing or expired mandatory documents, exports.
-7. **Groundwork for the pay rules engine** (Pay Conditions screens, admin-entered rules, public holidays) until the award data source is confirmed.
+2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
+3. **Reports:** late, absent, missing punches, documents and forms; Excel and PDF export.
+4. **Documents extras:** document requests, bulk upload, roster warnings for missing or expired mandatory documents, exports.
+5. **Groundwork for the pay rules engine** (Pay Conditions screens, admin-entered rules, public holidays) until the award data source is confirmed.
 
 The NFC module, native apps, live payroll sync, real payments, emails and SMS all depend on §7.
