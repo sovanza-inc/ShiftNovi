@@ -13,7 +13,7 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 | Branch | `feature/foundation` (all work is here; `master` only has the initial commit) |
 | Last commit | `c4360d5` Payroll tab and company payroll mapping |
 | Uncommitted | Nothing finished is uncommitted. Work in progress is listed in §8. |
-| Remote | **None.** The repository exists only on the previous developer's machine. Push it to a shared remote before anything else. |
+| Remote | GitHub: `https://github.com/sovanza-inc/ShiftNovi` (private). Work on `feature/foundation`; `master` only has the initial commit. |
 | Lead's feedback | About 40% of the 1 Dec 2026 spec is built (by effort). The pay rules engine, NFC, native apps, payroll integrations and several modules remain. |
 
 ### Built and committed
@@ -180,7 +180,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 
 ## 9. Suggested next steps
 
-1. **Push the repo to a shared remote.**
+1. **Clone the repo** (`git clone https://github.com/sovanza-inc/ShiftNovi.git`, branch `feature/foundation`) and get the secrets privately (§2).
 2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
 3. **Reports:** late, absent, missing punches, documents and forms; Excel and PDF export.
 4. **Documents extras:** document requests, bulk upload, roster warnings for missing or expired mandatory documents, exports.
