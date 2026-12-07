@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { ClockPolicy, MobileDefaults } from "@/lib/mobile/rules";
 import { boolean, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
@@ -45,6 +46,8 @@ export const tenants = pgTable("tenants", {
   // Optional logo (files table). No FK: files already references tenants.
   logoFileId: uuid("logo_file_id"),
   // Dashboard Set Up Guide (G1–G5): steps the admin skipped, and whether the guide was dismissed.
+  // Mobile Apps module: organisation-wide clock-in policy and default mobile modules (lib/mobile/rules.ts).
+  mobileDefaults: jsonb("mobile_defaults").$type<Partial<MobileDefaults>>().notNull().default({}),
   setupGuide: jsonb("setup_guide").$type<{ skipped?: string[]; dismissed?: boolean }>().notNull().default({}),
   // Plan add-ons (W2A1–A3). Payroll integration is +$2 per person per month.
   payrollAddon: boolean("payroll_addon").notNull().default(false),
@@ -70,8 +73,10 @@ export type TimesheetRules = {
 export type LocationSettings = {
   /** Allow clocking in from a browser or phone at all. */
   enabled: boolean;
-  /** Refuse punches outside the site radius (otherwise they're recorded and flagged for review). */
+  /** Refuse punches outside the site radius (otherwise they're recorded and flagged for review). Kept in step with outsidePolicy. */
   restrictToRadius: boolean;
+  /** Mobile Apps: what happens outside a geofence. Missing means derived from restrictToRadius (prevent / flag). */
+  outsidePolicy?: "prevent" | "warn" | "flag";
   retentionDays: number;
   noticeText: string;
   noticeVersion: number;
@@ -202,6 +207,11 @@ export const employees = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     systemAccessDate: date("system_access_date"),
+    // Clock-In & Access (Mobile plan): app access on/off, custom clock-in policy (null = organisation settings),
+    // and mobile module permissions (null = organisation defaults).
+    mobileAccess: boolean("mobile_access").notNull().default(true),
+    clockPolicy: jsonb("clock_policy").$type<ClockPolicy>(),
+    mobileModules: text("mobile_modules").array(),
     // Availability tab.
     regularAvailability: jsonb("regular_availability").$type<RegularAvailability | null>(),
     shiftPreferences: text("shift_preferences"),
@@ -389,6 +399,9 @@ export const invites = pgTable("invites", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  // Clock-In & Access invitations: how it was sent and to which address or number.
+  method: text("method").$type<"email" | "sms">().notNull().default("email"),
+  sentTo: text("sent_to"),
   createdAt: createdAt(),
 });
 

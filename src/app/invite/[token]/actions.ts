@@ -45,6 +45,8 @@ export async function acceptInvite(token: string, _prev: AcceptState, form: Form
           .from(employees)
           .where(and(eq(employees.tenantId, invite.tenantId), eq(employees.email, invite.email), isNull(employees.userId)));
     if (emp && !emp.userId) await tx.update(employees).set({ userId: user.id }).where(eq(employees.id, emp.id));
+    // Clock-In & Access history on the person's profile.
+    if (emp) await tx.insert(auditLog).values({ tenantId: invite.tenantId, actorUserId: user.id, action: "access.activated", entity: "person", entityId: emp.id, meta: { method: invite.method } });
     await tx.update(invites).set({ acceptedAt: new Date() }).where(eq(invites.id, invite.id));
     await tx
       .insert(auditLog)

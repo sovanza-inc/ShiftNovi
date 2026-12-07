@@ -97,7 +97,7 @@ export function ClockPanel(p: ClockPanelProps) {
         const res = await clockPunch({ type, siteId: p.site.id, lat: r.lat, lng: r.lng, accuracy: r.accuracy });
         if (!res.ok) return setError(res.error);
         setNotice(
-          `${actionLabel[type]} recorded at ${new Date().toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" })}, ${res.distance} m from ${p.site.name}.`,
+          `${actionLabel[type]} recorded at ${new Date().toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" })}${res.distance !== null ? `, ${res.distance} m from ${p.site.name}` : ""}.${res.warning ? ` ${res.warning}` : ""}`,
         );
         router.refresh();
       } catch (e) {

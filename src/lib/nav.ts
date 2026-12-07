@@ -31,7 +31,7 @@ const MODULES: Module[] = [
   { key: "mileage", group: "Workforce", href: "/mileage", label: "Mileage", icon: "map-pin", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
   { key: "sites", group: "Operations", href: "/sites", label: "Sites", icon: "map-pin", built: true, role: "admin", optional: true },
   { key: "devices", group: "Operations", href: "/devices", label: "Devices", icon: "monitor", plans: ["zkteco"], built: true, role: "admin", optional: true },
-  { key: "mobile-apps", group: "Operations", href: "/mobile-apps", label: "Mobile Apps", icon: "scan", plans: ["mobile", "zkteco"], built: false, role: "admin", optional: true },
+  { key: "mobile-apps", group: "Operations", href: "/mobile-apps", label: "Mobile Apps", icon: "scan", plans: ["mobile", "zkteco"], built: true, role: "admin", optional: true },
   { key: "nfc-tags", group: "Operations", href: "/nfc-tags", label: "NFC Tags", icon: "cpu", plans: ["nfc"], built: false, role: "admin", optional: true },
   { key: "visitors", group: "Operations", href: "/visitors", label: "Visitors", icon: "user", plans: ["zkteco"], built: false, role: "manager", optional: true },
   { key: "messaging", group: "Admin", href: "/messaging", label: "Messaging", icon: "file", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },

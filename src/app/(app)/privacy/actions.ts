@@ -20,7 +20,13 @@ export async function saveLocationControls(_prev: FormState, form: FormData): Pr
   const v = parsed.data;
   await withTenant(active.tenantId, async (tx) => {
     const [t] = await tx.select({ s: tenants.locationSettings }).from(tenants).where(eq(tenants.id, active.tenantId));
-    const next = { ...t.s, enabled: v.enabled === "on", restrictToRadius: v.restrictToRadius === "on", retentionDays: v.retentionDays };
+    const next = {
+      ...t.s,
+      enabled: v.enabled === "on",
+      restrictToRadius: v.restrictToRadius === "on",
+      outsidePolicy: v.restrictToRadius === "on" ? ("prevent" as const) : ("flag" as const),
+      retentionDays: v.retentionDays,
+    };
     await tx.update(tenants).set({ locationSettings: next }).where(eq(tenants.id, active.tenantId));
     await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "settings.location", entity: "tenant", entityId: active.tenantId, meta: next });
   });

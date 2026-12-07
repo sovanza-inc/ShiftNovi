@@ -19,19 +19,22 @@ export function ActionForm({
   submit,
   className,
   footer,
+  resetOnSuccess = true,
 }: {
   action: (prev: ActionFormState, form: FormData) => Promise<ActionFormState>;
   children: React.ReactNode;
   submit: string;
   className?: string;
   footer?: React.ReactNode;
+  /** Clear the fields after success (right for "add" forms; settings forms keep what was saved). */
+  resetOnSuccess?: boolean;
 }) {
   const [state, onSubmit, pending] = useKeepValuesAction<ActionFormState>(action, {});
   const [copied, setCopied] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (state.ok || state.link) form.current?.reset();
-  }, [state]);
+    if (resetOnSuccess && (state.ok || state.link)) form.current?.reset();
+  }, [state, resetOnSuccess]);
   return (
     <form ref={form} onSubmit={onSubmit} data-action-form className={cn("grid gap-4", className)}>
       {children}

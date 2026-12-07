@@ -1,4 +1,4 @@
-import { CalendarOff, Fingerprint, MapPin, ShieldAlert, Smartphone, Trash2, Wallet } from "lucide-react";
+import { ShieldAlert, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, Badge, buttonClass, EmptyState, Field, fieldClass, Table, Td, Th, THead, Tr } from "@/components/ui";
@@ -9,10 +9,12 @@ import { fmtAgo, fmtDayMonth, fmtLongDate } from "@/lib/format";
 import { planOf } from "@/lib/nav";
 import { loadDocument, personDocuments } from "@/lib/documents";
 import { listRequests, syncRequests } from "@/lib/forms";
+import { loadAccess } from "@/lib/mobile";
 import { loadPerson, type PersonProfile } from "@/lib/people";
 import { PROFILE_TABS, type ProfileTab } from "@/lib/people/rules";
 import { addAvailabilityPeriod, addRestriction, removeAvailabilityPeriod, removeRestriction, savePayroll } from "../../actions";
 import { AvailabilityForm } from "../../availability-form";
+import { AccessTab } from "../../access-tab";
 import { DocumentsTab } from "../../documents-tab";
 import type { FormsFilter } from "../../forms-subtab";
 import { EmploymentForm } from "../../employment-form";
@@ -35,6 +37,7 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
   const e = p.person;
   const today = ymdIn(new Date());
   const isAdmin = active.role === "admin";
+  const access = tab === "access" ? await withTenant(active.tenantId, (tx) => loadAccess(tx, active.tenantId, e)) : null;
   const docParam = typeof sp.doc === "string" ? sp.doc : null;
   const docs =
     tab === "documents"
@@ -107,7 +110,7 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
       )}
       {tab === "pay" && <PayTab p={p} isAdmin={isAdmin} today={today} />}
       {tab === "availability" && <AvailabilityTab p={p} today={today} />}
-      {tab === "access" && <AccessTab p={p} plan={planOf(p.tenant.planCode)} />}
+      {access && <AccessTab person={e} access={access} pins={p.pins} plan={planOf(p.tenant.planCode)} isAdmin={isAdmin} />}
       {tab === "payroll" && <PayrollTab p={p} isAdmin={isAdmin} />}
       {docs && (
         <DocumentsTab
@@ -350,77 +353,6 @@ function PayTab({ p, isAdmin, today }: { p: PersonProfile; isAdmin: boolean; tod
         />
       </Section>
       <HistorySection p={p} actions={["person.pay"]} title="Pay conditions history" />
-    </div>
-  );
-}
-
-function AccessTab({ p, plan }: { p: PersonProfile; plan: "nfc" | "mobile" | "zkteco" }) {
-  return (
-    <div className="grid gap-5">
-      {plan === "zkteco" && (
-        <Section title="ZKTeco terminal access" aside={<Fingerprint className="size-4 text-navy" />}>
-          {p.pins.length === 0 ? (
-            <p className="text-xs text-subtle">
-              Not linked to a terminal user yet. Enrol them on the terminal with Person ID <b className="font-mono text-ink">{p.person.code}</b> as the user number, then link it under{" "}
-              <Link href="/devices" className={buttonClass.link}>
-                Devices
-              </Link>
-              .
-            </p>
-          ) : (
-            <Table>
-              <THead>
-                <Th>Terminal</Th>
-                <Th>User number</Th>
-                <Th>Name on terminal</Th>
-              </THead>
-              <tbody>
-                {p.pins.map((x) => (
-                  <Tr key={`${x.deviceId}${x.pin}`}>
-                    <Td>
-                      <Link href={`/devices/${x.deviceId}`} className="hover:text-primary">
-                        {x.device}
-                      </Link>
-                    </Td>
-                    <Td className="font-mono">{x.pin}</Td>
-                    <Td>{x.name ?? "—"}</Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Section>
-      )}
-      {plan !== "nfc" && (
-        <Section title="App and web access" aside={<Smartphone className="size-4 text-navy" />}>
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            {p.login ? (
-              <>
-                <Badge tone="success">Active</Badge>
-                <span className="text-ink">{p.login.email}</span>
-                <span className="text-subtle">Last sign-in {p.login.lastLoginAt ? fmtAgo(p.login.lastLoginAt) : "never"}</span>
-              </>
-            ) : (
-              <>
-                <Badge tone="neutral">Not invited</Badge>
-                <span className="text-subtle">They can&apos;t sign in yet.</span>
-                <Link href="/settings/users?invite=1" className={buttonClass.row}>
-                  Invite to ShiftNovi
-                </Link>
-              </>
-            )}
-          </div>
-          <p className="mt-3 flex items-center gap-2 text-[11px] text-subtle">
-            <MapPin className="size-3.5" /> Clock-in from a phone or browser uses the site geofences and the organisation&apos;s location settings (Settings → Privacy & location). Per-person
-            overrides, photo checks and offline clocking arrive with the iOS and Android apps.
-          </p>
-        </Section>
-      )}
-      {plan === "nfc" && (
-        <Section title="NFC access" aside={<CalendarOff className="size-4 text-navy" />}>
-          <p className="text-xs text-subtle">NFC tags and cards are part of the NFC Clock-In build step (waiting on the site-tag vs card decision).</p>
-        </Section>
-      )}
     </div>
   );
 }

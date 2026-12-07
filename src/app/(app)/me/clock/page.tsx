@@ -8,6 +8,7 @@ import { clockState } from "@/lib/attendance/clock";
 import { locationConsent, myEmployee } from "@/lib/people/employee";
 import { fmtDate, fmtTime, punchTypeLabel, verifyLabel } from "@/lib/format";
 import { requireRole } from "@/lib/auth/session";
+import { effectivePolicy, mobileDefaults, outsidePolicy } from "@/lib/mobile/rules";
 import { locationSettings, retentionLabel } from "@/lib/settings";
 import { recordLocationConsent } from "./actions";
 import { ClockPanel } from "./clock-panel";
@@ -50,9 +51,9 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
         .leftJoin(devices, eq(devices.id, punches.deviceId))
         .where(and(eq(punches.employeeId, me.e.id), gte(punches.punchedAt, since), isNull(punches.voidedAt)))
         .orderBy(asc(punches.punchedAt)),
-      tx.select({ locationSettings: tenants.locationSettings }).from(tenants).where(eq(tenants.id, active.tenantId)),
+      tx.select({ locationSettings: tenants.locationSettings, mobileDefaults: tenants.mobileDefaults }).from(tenants).where(eq(tenants.id, active.tenantId)),
     ]);
-    return { me, consent, siteRows, todayShifts, todayPunches, settings: locationSettings(tenant.locationSettings) };
+    return { me, consent, siteRows, todayShifts, todayPunches, settings: locationSettings(tenant.locationSettings), policy: effectivePolicy(mobileDefaults(tenant.mobileDefaults), me.e.clockPolicy) };
   });
 
   if (!data) {
@@ -82,7 +83,9 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
       if (p.type === "break_start") breakStart = p.punchedAt;
     }
   }
-  const { state, actions } = clockState(todayPunches);
+  const { state, actions: allowed } = clockState(todayPunches);
+  // Clock-In & Access: break buttons only when breaks are allowed for this person.
+  const actions = data.policy.breaks ? allowed : allowed.filter((a) => a !== "break_start" && a !== "break_end");
 
   return (
     <>
@@ -148,7 +151,7 @@ export default async function MeClockPage({ searchParams }: PageProps<"/me/clock
       ) : chosen?.latitude && chosen.longitude ? (
         <ClockPanel
           employee={{ name, code: me.e.code, photoUrl: me.e.photoUrl, team: me.team, jobTitle: me.e.jobTitle }}
-          restrictToRadius={settings.restrictToRadius}
+          restrictToRadius={outsidePolicy(settings) === "prevent" && data.policy.in.geofence}
           site={{ id: chosen.id, name: chosen.name, address: chosen.address, lat: Number(chosen.latitude), lng: Number(chosen.longitude), radiusM: chosen.radiusM }}
           shift={shift ? { start: fmtTime(shift.startsAt), end: fmtTime(shift.endsAt), startMs: shift.startsAt.getTime(), endMs: shift.endsAt.getTime(), breakMinutes: shift.breakMinutes } : null}
           state={state}
