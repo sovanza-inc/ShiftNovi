@@ -190,6 +190,13 @@
       "when": 1796422613892,
       "tag": "0026_clock_access",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796651710364,
+      "tag": "0027_payroll_mappings",
+      "breakpoints": true
     }
   ]
 }

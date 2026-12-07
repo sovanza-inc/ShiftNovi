@@ -5,16 +5,18 @@ import { ActionForm, Badge, buttonClass, EmptyState, Field, fieldClass, Table, T
 import { withTenant } from "@/db";
 import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
-import { fmtAgo, fmtDayMonth, fmtLongDate } from "@/lib/format";
+import { fmtAgo, fmtDayMonth } from "@/lib/format";
 import { planOf } from "@/lib/nav";
 import { loadDocument, personDocuments } from "@/lib/documents";
 import { listRequests, syncRequests } from "@/lib/forms";
 import { loadAccess } from "@/lib/mobile";
+import { loadPayroll } from "@/lib/payroll";
 import { loadPerson, type PersonProfile } from "@/lib/people";
 import { PROFILE_TABS, type ProfileTab } from "@/lib/people/rules";
-import { addAvailabilityPeriod, addRestriction, removeAvailabilityPeriod, removeRestriction, savePayroll } from "../../actions";
+import { addAvailabilityPeriod, addRestriction, removeAvailabilityPeriod, removeRestriction } from "../../actions";
 import { AvailabilityForm } from "../../availability-form";
 import { AccessTab } from "../../access-tab";
+import { PayrollTab } from "../../payroll-tab";
 import { DocumentsTab } from "../../documents-tab";
 import type { FormsFilter } from "../../forms-subtab";
 import { EmploymentForm } from "../../employment-form";
@@ -37,6 +39,7 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
   const e = p.person;
   const today = ymdIn(new Date());
   const isAdmin = active.role === "admin";
+  const payroll = tab === "payroll" ? await withTenant(active.tenantId, (tx) => loadPayroll(tx, active.tenantId, e)) : null;
   const access = tab === "access" ? await withTenant(active.tenantId, (tx) => loadAccess(tx, active.tenantId, e)) : null;
   const docParam = typeof sp.doc === "string" ? sp.doc : null;
   const docs =
@@ -111,7 +114,7 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
       {tab === "pay" && <PayTab p={p} isAdmin={isAdmin} today={today} />}
       {tab === "availability" && <AvailabilityTab p={p} today={today} />}
       {access && <AccessTab person={e} access={access} pins={p.pins} plan={planOf(p.tenant.planCode)} isAdmin={isAdmin} />}
-      {tab === "payroll" && <PayrollTab p={p} isAdmin={isAdmin} />}
+      {payroll && <PayrollTab person={e} data={payroll} isAdmin={isAdmin} editing={sp.map === "1"} notice={sp.mapped ? "Payroll mapping saved." : undefined} />}
       {docs && (
         <DocumentsTab
           employeeId={id}
@@ -353,28 +356,6 @@ function PayTab({ p, isAdmin, today }: { p: PersonProfile; isAdmin: boolean; tod
         />
       </Section>
       <HistorySection p={p} actions={["person.pay"]} title="Pay conditions history" />
-    </div>
-  );
-}
-
-function PayrollTab({ p, isAdmin }: { p: PersonProfile; isAdmin: boolean }) {
-  return (
-    <div className="grid gap-5">
-      <Section title="Payroll integration">
-        <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
-          <Badge tone="neutral">Not connected</Badge>
-          <span className="text-subtle">Connect Xero, MYOB or QuickBooks under Integrations to sync and map this person.</span>
-        </div>
-        <ActionForm action={savePayroll} submit="Save payroll ID" className="max-w-md">
-          <input type="hidden" name="id" value={p.person.id} />
-          <Field label="External payroll employee ID" help="The employee's ID in your payroll software. It doesn't need to match the Person ID.">
-            <input name="payrollExternalId" defaultValue={p.person.payrollExternalId ?? ""} disabled={!isAdmin} className={fieldClass} />
-          </Field>
-        </ActionForm>
-      </Section>
-      <p className="text-[11px] text-subtle">
-        Started {p.person.startedOn ? fmtLongDate(new Date(`${p.person.startedOn}T12:00:00Z`)) : "—"}. Bank, tax, super and payslips stay in your payroll software.
-      </p>
     </div>
   );
 }

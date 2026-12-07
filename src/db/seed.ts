@@ -86,6 +86,8 @@ async function main() {
         address: "12 Park Street, Sydney NSW 2000",
         // The demo workspace is already set up, so its Set Up Guide is closed.
         setupGuide: { dismissed: true },
+        // Payroll mapping defaults (Settings → Payroll mapping); leave types map by their payroll codes.
+        payrollMappings: { ordinary: "Ordinary Time", ot15: "Overtime 1.5", ot20: "Overtime 2.0" },
       })
       .returning();
 

@@ -46,6 +46,8 @@ export const tenants = pgTable("tenants", {
   // Optional logo (files table). No FK: files already references tenants.
   logoFileId: uuid("logo_file_id"),
   // Dashboard Set Up Guide (G1–G5): steps the admin skipped, and whether the guide was dismissed.
+  // Company-wide default payroll mappings (pay category key → payroll software category). Leave types use their payroll code.
+  payrollMappings: jsonb("payroll_mappings").$type<Record<string, string>>().notNull().default({}),
   // Mobile Apps module: organisation-wide clock-in policy and default mobile modules (lib/mobile/rules.ts).
   mobileDefaults: jsonb("mobile_defaults").$type<Partial<MobileDefaults>>().notNull().default({}),
   setupGuide: jsonb("setup_guide").$type<{ skipped?: string[]; dismissed?: boolean }>().notNull().default({}),
@@ -170,6 +172,9 @@ export const employees = pgTable(
     teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
     status: employeeStatusEnum("status").notNull().default("active"),
     payrollExternalId: text("payroll_external_id"),
+    // Payroll tab: per-person mapping overrides (category key → payroll category) and exclusion from exports.
+    payrollMappings: jsonb("payroll_mappings").$type<Record<string, string>>(),
+    payrollExcluded: boolean("payroll_excluded").notNull().default(false),
     // Ordinary hourly rate in AUD, used for labour cost estimates (payroll holds the real pay calc).
     hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }),
     photoUrl: text("photo_url"),

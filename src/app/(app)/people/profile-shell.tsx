@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { Lock, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { Avatar, Badge, BackLink, cn } from "@/components/ui";
 import { EMPLOYMENT_STATUSES, PERSON_TYPES, type PersonType, type ProfileTab } from "@/lib/people/rules";
@@ -83,5 +83,20 @@ export function Section({ title, aside, children, className }: { title: string; 
       </div>
       <div className="p-5">{children}</div>
     </section>
+  );
+}
+
+/** A Section that can be collapsed (Payroll tab: "collapsible sections"). Open by default; no JavaScript needed. */
+export function CollapsibleSection({ title, aside, children, open = true }: { title: string; aside?: React.ReactNode; children: React.ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="group overflow-hidden rounded-card border border-line bg-white">
+      <summary className="flex cursor-pointer list-none items-center gap-2 border-b border-line-soft bg-pale/60 px-5 py-2.5 [&::-webkit-details-marker]:hidden">
+        <ChevronDown className="size-4 -rotate-90 text-navy transition group-open:rotate-0" aria-hidden />
+        <h2 className="text-[13px] font-semibold text-navy">{title}</h2>
+        <span className="flex-1" />
+        {aside}
+      </summary>
+      <div className="p-5">{children}</div>
+    </details>
   );
 }
