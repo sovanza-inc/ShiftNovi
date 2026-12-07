@@ -1,6 +1,6 @@
 # ShiftNovi handover
 
-Handover from the current developer to the incoming team, **5 Dec 2026**. Read this first, then `README.md` (setup) and `../docs/lead-feedback/FEEDBACK_2026-12-01_LEAD.md` (the lead's requirements and their status).
+Handover from the current developer to the incoming team, **5 Dec 2026**. Read this first, then `README.md` (setup) and `../docs/lead-feedback/FEEDBACK_2026-12-01_LEAD.md` (the lead's requirements and their status). The project-level handover (what's done, what's left, questions for Sir Asad, how to continue with Claude) is `../docs/PROJECT_HANDOVER.md`.
 
 ShiftNovi is workforce management for Australian businesses: people, rostering, attendance (ZKTeco terminals, browser/mobile geofence, NFC later), timesheets, leave, documents and forms, billing. It is a multi-tenant SaaS on Next.js 16 and PostgreSQL.
 
