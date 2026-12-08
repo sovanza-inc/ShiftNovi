@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { DOC_STATUS_FILTERS, isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
+import { DOC_STATUS_FILTERS, SCHEDULABLE, isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
 import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Report" };
@@ -32,7 +32,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
         meta={`${r.periodLabel} · Generated at ${generated} · ${r.rows.length} row${r.rows.length === 1 ? "" : "s"}`}
         actions={
           <>
-            {type !== "documents" && (
+            {SCHEDULABLE.includes(type) && (
               <Link
                 href={`/reports/schedule?type=${type}&${new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([k]) => k !== "period" && k !== "employee"))).toString()}`}
                 className={buttonClass.secondary}

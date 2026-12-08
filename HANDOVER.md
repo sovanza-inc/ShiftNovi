@@ -113,8 +113,8 @@ See "Project structure" in `README.md`. The essentials:
 |---|---|
 | `pnpm typecheck` · `pnpm lint` | Must be clean before committing |
 | `pnpm format` | Prettier. Run it twice; the second run should change nothing |
-| `pnpm test` | Unit tests (Vitest), 88 tests |
-| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
+| `pnpm test` | Unit tests (Vitest), 98 tests |
+| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk, report-attendance. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
 | `pnpm build` | Production build. Run it before committing larger changes |
 
 Conventions:
@@ -183,7 +183,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 
 1. **Clone the repo** (`git clone https://github.com/sovanza-inc/ShiftNovi.git`, branch `feature/foundation`) and get the secrets privately (§2).
 2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
-3. **Reports:** late, absent, missing punches, rejected scans, forms and payroll (the Documents report and Excel/PDF export already exist).
+3. **Reports:** rejected scans, forms and payroll (Documents, Late arrivals, Absences and Missing punches reports and Excel/PDF export already exist; the three attendance ones aren't schedulable yet).
 4. **Forms extras.**
 5. **Groundwork for the pay rules engine** (Pay Conditions screens, admin-entered rules, public holidays) until the award data source is confirmed.
 

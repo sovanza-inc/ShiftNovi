@@ -1,22 +1,28 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
-import { devices, documentCategories, documents, employees, leaveRequests, leaveTypes, punches, sites, tenants, users } from "@/db/schema";
+import { devices, documentCategories, documents, employees, leaveRequests, leaveTypes, punches, shifts, sites, tenants, users } from "@/db/schema";
 import { fmtDay, fmtTime, verifyLabel } from "@/lib/format";
 import { periodTimesheets } from "@/lib/timesheets";
 import { payPeriodAt } from "@/lib/attendance/workforce";
 import { DEFAULT_TZ, addDays, ymdIn } from "@/lib/dates";
 import { canView, expiryStatus } from "@/lib/documents";
 import { EXPIRY, VERIFY } from "@/lib/documents/labels";
+import { EARLY_WINDOW_MIN, LATE_GRACE_MIN, absences, lateArrivals, type ShiftRef } from "./shift-attendance";
 
-export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents";
+export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing";
 export const REPORTS: Record<ReportType, { title: string; description: string }> = {
   timesheet: { title: "Timesheet", description: "Hours per employee, overtime and approval status for a pay period." },
   attendance: { title: "Attendance", description: "Each day's clock-in and clock-out with source and verification method." },
   leave: { title: "Leave", description: "Leave requests in a pay period with type, hours and decision." },
   labour: { title: "Labour cost", description: "Hours and estimated cost by site against the labour budget." },
   documents: { title: "Documents", description: "Every person's documents with expiry, verification, signature and acknowledgement status." },
+  late: { title: "Late arrivals", description: "Rostered shifts clocked into more than 5 minutes after the start." },
+  absent: { title: "Absences", description: "Rostered shifts that ended with no clock-in and no approved leave." },
+  missing: { title: "Missing punches", description: "Days with a clock-in but no clock-out, or a clock-out with no clock-in." },
 };
+/** Reports that can be emailed on a schedule. */
+export const SCHEDULABLE: ReportType[] = ["timesheet", "attendance", "leave", "labour"];
 export const isReportType = (t: string): t is ReportType => t in REPORTS;
 
 export type ReportFilters = { period?: string; site?: string; employee?: string; verify?: string; docStatus?: string; category?: string };
@@ -135,6 +141,109 @@ export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: R
 
   const start = ts.period.start;
   const end = ts.period.end;
+  if (type === "missing") {
+    const out = rows
+      .flatMap((r) => r.calc.exceptions.flatMap((x) => (x.kind === "missing_out" || x.kind === "missing_in" ? [{ r, x }] : [])))
+      .sort((a, b) => a.x.day.localeCompare(b.x.day) || a.r.employee.firstName.localeCompare(b.r.employee.firstName));
+    return {
+      ...base,
+      columns: [
+        { key: "date", label: "Date" },
+        { key: "employee", label: "Employee" },
+        { key: "code", label: "ID" },
+        { key: "site", label: "Site" },
+        { key: "issue", label: "Issue" },
+      ],
+      rows: out.map(({ r, x }) => ({
+        date: fmtDay(x.day),
+        employee: `${r.employee.firstName} ${r.employee.lastName}`,
+        code: r.employee.code,
+        site: r.site,
+        issue: x.kind === "missing_out" ? "Clocked in, no clock-out" : "Clocked out, no clock-in",
+      })),
+      totals: { date: "Total", issue: `${out.length}` },
+      note: "Fix these on the employee's timesheet by adding or correcting the missing punch.",
+    };
+  }
+
+  if (type === "late" || type === "absent") {
+    const now = new Date();
+    const [shiftRows, inRows, leaveRows] = await sequential([
+      tx
+        .select({ id: shifts.id, employeeId: shifts.employeeId, siteId: shifts.siteId, startsAt: shifts.startsAt, endsAt: shifts.endsAt })
+        .from(shifts)
+        .where(
+          and(
+            gte(shifts.startsAt, start),
+            lt(shifts.startsAt, end),
+            eq(shifts.status, "published"),
+            siteId ? eq(shifts.siteId, siteId) : undefined,
+            employeeId ? eq(shifts.employeeId, employeeId) : undefined,
+          ),
+        ),
+      tx
+        .select({ employeeId: punches.employeeId, punchedAt: punches.punchedAt })
+        .from(punches)
+        .where(and(gte(punches.punchedAt, new Date(start.getTime() - EARLY_WINDOW_MIN * 60_000)), lt(punches.punchedAt, end), isNull(punches.voidedAt), inArray(punches.type, ["in", "ot_in"]))),
+      tx
+        .select({ employeeId: leaveRequests.employeeId, startDate: leaveRequests.startDate, endDate: leaveRequests.endDate })
+        .from(leaveRequests)
+        .where(and(eq(leaveRequests.status, "approved"), lte(leaveRequests.startDate, addDays(ts.period.startYmd, ts.period.days - 1)), gte(leaveRequests.endDate, ts.period.startYmd))),
+    ]);
+    const ins = inRows.flatMap((p) => (p.employeeId ? [{ employeeId: p.employeeId, punchedAt: p.punchedAt }] : []));
+    const mine: ShiftRef[] = shiftRows.flatMap((s) => (s.employeeId ? [{ ...s, employeeId: s.employeeId }] : []));
+    const who = new Map(ts.rows.map((r) => [r.employee.id, r.employee]));
+    // Someone rostered but with no punches may be missing from the timesheet rows, so look them up.
+    const missingIds = [...new Set(mine.map((s) => s.employeeId))].filter((id) => !who.has(id));
+    const extra = missingIds.length ? await tx.select().from(employees).where(inArray(employees.id, missingIds)) : [];
+    for (const e of extra) who.set(e.id, e);
+    const siteName = new Map(ts.sites.map((x) => [x.id, x.name]));
+    const label = (id: string) => {
+      const e = who.get(id);
+      return { employee: e ? `${e.firstName} ${e.lastName}` : "—", code: e?.code ?? "—" };
+    };
+    const when = (s: ShiftRef) => `${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}`;
+    if (type === "late") {
+      const out = lateArrivals(mine, ins).sort((a, b) => a.shift.startsAt.getTime() - b.shift.startsAt.getTime());
+      return {
+        ...base,
+        columns: [
+          { key: "date", label: "Date" },
+          { key: "employee", label: "Employee" },
+          { key: "code", label: "ID" },
+          { key: "site", label: "Site" },
+          { key: "shift", label: "Shift" },
+          { key: "in", label: "Clocked in" },
+          { key: "late", label: "Minutes late", numeric: true },
+        ],
+        rows: out.map(({ shift, firstIn, minutesLate }) => ({
+          date: fmtDay(ymdIn(shift.startsAt, DEFAULT_TZ)),
+          ...label(shift.employeeId),
+          site: siteName.get(shift.siteId) ?? "—",
+          shift: when(shift),
+          in: fmtTime(firstIn),
+          late: minutesLate,
+        })),
+        totals: { date: "Total", late: sum(out, (r) => r.minutesLate) },
+        note: `Counts the first clock-in for the shift; up to ${LATE_GRACE_MIN} minutes after the start is on time.`,
+      };
+    }
+    const out = absences(mine, ins, leaveRows, now, DEFAULT_TZ).sort((a, b) => a.shift.startsAt.getTime() - b.shift.startsAt.getTime());
+    return {
+      ...base,
+      columns: [
+        { key: "date", label: "Date" },
+        { key: "employee", label: "Employee" },
+        { key: "code", label: "ID" },
+        { key: "site", label: "Site" },
+        { key: "shift", label: "Shift" },
+      ],
+      rows: out.map(({ shift }) => ({ date: fmtDay(ymdIn(shift.startsAt, DEFAULT_TZ)), ...label(shift.employeeId), site: siteName.get(shift.siteId) ?? "—", shift: when(shift) })),
+      totals: { date: "Total", shift: `${out.length}` },
+      note: "Only published shifts that have finished. Days covered by approved leave are left out.",
+    };
+  }
+
   if (type === "leave") {
     const list = await tx
       .select({
