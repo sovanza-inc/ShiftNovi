@@ -1,5 +1,5 @@
 import { asc, eq, isNotNull, ne } from "drizzle-orm";
-import { Archive, Send, UserPlus } from "lucide-react";
+import { Archive, Download, FileSpreadsheet, FileText, Send, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink, Badge, buttonClass, Drawer, Notice, PageHeader } from "@/components/ui";
@@ -58,6 +58,19 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
         actions={
           t && (
             <>
+              {t.status !== "draft" && (
+                <>
+                  <a href={`/forms/export?template=${t.id}&format=pdf`} className={buttonClass.secondary} download>
+                    <FileText className="size-4" /> PDF
+                  </a>
+                  <a href={`/forms/export?template=${t.id}&format=xlsx`} className={buttonClass.secondary} download>
+                    <FileSpreadsheet className="size-4" /> Excel
+                  </a>
+                  <a href={`/forms/export?template=${t.id}`} className={buttonClass.secondary} download>
+                    <Download className="size-4" /> CSV
+                  </a>
+                </>
+              )}
               {t.status !== "active" && (
                 <form action={setTemplateStatus.bind(null, t.id, "active")}>
                   <button className={buttonClass.primary}>
