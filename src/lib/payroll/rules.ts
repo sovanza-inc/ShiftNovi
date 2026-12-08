@@ -75,3 +75,14 @@ export function cleanMappings(entries: [string, string][], allowedKeys: string[]
   }
   return out;
 }
+
+export type ExportReadiness = { ready: boolean; label: string; detail: string };
+
+/** Whether a person's hours can go to payroll: not excluded, has a payroll ID, and no pay category needs a mapping. */
+export function exportReadiness(p: { excluded: boolean; externalId: string | null; rows: CategoryRow[] }): ExportReadiness {
+  if (p.excluded) return { ready: false, label: "Excluded", detail: "Excluded from payroll exports" };
+  if (!p.externalId?.trim()) return { ready: false, label: "Blocked", detail: "No payroll employee ID" };
+  const need = p.rows.filter((r) => r.status === "mapping_required" || r.status === "invalid").map((r) => r.label);
+  if (need.length) return { ready: false, label: "Blocked", detail: `Mapping needed: ${need.join(", ")}` };
+  return { ready: true, label: "Ready", detail: "" };
+}

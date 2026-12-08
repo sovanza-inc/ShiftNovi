@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanMappings, exportBlocked, payCategories } from "./rules";
+import { cleanMappings, exportBlocked, exportReadiness, payCategories } from "./rules";
 
 const leaveTypes = [
   { id: "a", name: "Annual leave", payrollCode: "ANNUAL", paid: true },
@@ -40,5 +40,24 @@ describe("payCategories", () => {
         ["ordinary", "ot15"],
       ),
     ).toEqual({ ordinary: "Ordinary Time" });
+  });
+});
+
+describe("exportReadiness", () => {
+  const mapped = payCategories({ hourlyRate: 30, leaveTypes, company: { ordinary: "OT", ot15: "OT15", ot20: "OT20", "leave:a": "AL", "leave:u": "UL" }, person: null });
+  const unmapped = payCategories({ hourlyRate: 30, leaveTypes, company: {}, person: null });
+  it("is ready when mapped and has a payroll ID", () => {
+    expect(exportReadiness({ excluded: false, externalId: "E1", rows: mapped }).ready).toBe(true);
+  });
+  it("is blocked without a payroll ID", () => {
+    expect(exportReadiness({ excluded: false, externalId: " ", rows: mapped })).toMatchObject({ ready: false, detail: "No payroll employee ID" });
+  });
+  it("lists the categories that need mapping", () => {
+    const r = exportReadiness({ excluded: false, externalId: "E1", rows: unmapped });
+    expect(r.ready).toBe(false);
+    expect(r.detail).toContain("Ordinary Hours");
+  });
+  it("reports excluded people before anything else", () => {
+    expect(exportReadiness({ excluded: true, externalId: null, rows: unmapped }).label).toBe("Excluded");
   });
 });

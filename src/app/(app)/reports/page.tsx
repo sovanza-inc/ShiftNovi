@@ -1,5 +1,5 @@
 import { desc } from "drizzle-orm";
-import { AlarmClock, CalendarCheck, ChartNoAxesCombined, CircleAlert, ClipboardList, Clock3, FileText, ScanFace, ShieldCheck, UserX, type LucideIcon } from "lucide-react";
+import { AlarmClock, Banknote, CalendarCheck, ChartNoAxesCombined, CircleAlert, ClipboardList, Clock3, FileText, ScanFace, ShieldCheck, UserX, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Badge, buttonClass, Card, cn, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
@@ -19,6 +19,7 @@ const icons: Record<ReportType, LucideIcon> = {
   late: AlarmClock,
   absent: UserX,
   missing: CircleAlert,
+  payroll: Banknote,
   forms: ClipboardList,
 };
 

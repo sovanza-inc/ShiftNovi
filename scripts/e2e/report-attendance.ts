@@ -16,13 +16,14 @@ async function main() {
 
   await go(asad, "/reports");
   let t = await text(asad);
-  expect(t.includes("Late arrivals") && t.includes("Absences") && t.includes("Missing punches") && t.includes("Forms"), "Reports page lists the new reports");
+  expect(t.includes("Late arrivals") && t.includes("Absences") && t.includes("Missing punches") && t.includes("Forms") && t.includes("Payroll readiness"), "Reports page lists the new reports");
 
   for (const [type, title, col] of [
     ["late", "Late arrivals report", "Minutes late"],
     ["absent", "Absences report", "Shift"],
     ["missing", "Missing punches report", "Issue"],
     ["forms", "Forms report", "Reviewed by"],
+    ["payroll", "Payroll readiness report", "Payroll ID"],
   ] as const) {
     await go(asad, `/reports/${type}`);
     t = await text(asad);

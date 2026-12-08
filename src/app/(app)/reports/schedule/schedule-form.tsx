@@ -16,6 +16,7 @@ const titles: Record<string, string> = {
   absent: "Absences",
   missing: "Missing punches",
   forms: "Forms",
+  payroll: "Payroll readiness",
 };
 
 export type ScheduleInitial = { id?: string; name: string; type: string; site: string; verify: string; frequency: string; sendAt: string; recipients: string };

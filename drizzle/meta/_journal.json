@@ -232,6 +232,13 @@
       "when": 1796749517163,
       "tag": "0032_report_types_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796749629300,
+      "tag": "0033_report_type_payroll",
+      "breakpoints": true
     }
   ]
 }

@@ -7,11 +7,12 @@ import { periodTimesheets } from "@/lib/timesheets";
 import { payPeriodAt } from "@/lib/attendance/workforce";
 import { DEFAULT_TZ, addDays, ymdIn } from "@/lib/dates";
 import { canView, expiryStatus } from "@/lib/documents";
+import { companyMappings, exportReadiness, payCategories } from "@/lib/payroll";
 import { STATUS_LABEL, formStatus } from "@/lib/forms/rules";
 import { EXPIRY, VERIFY } from "@/lib/documents/labels";
 import { EARLY_WINDOW_MIN, LATE_GRACE_MIN, absences, lateArrivals, type ShiftRef } from "./shift-attendance";
 
-export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing" | "forms";
+export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing" | "forms" | "payroll";
 export const REPORTS: Record<ReportType, { title: string; description: string }> = {
   timesheet: { title: "Timesheet", description: "Hours per employee, overtime and approval status for a pay period." },
   attendance: { title: "Attendance", description: "Each day's clock-in and clock-out with source and verification method." },
@@ -20,11 +21,12 @@ export const REPORTS: Record<ReportType, { title: string; description: string }>
   documents: { title: "Documents", description: "Every person's documents with expiry, verification, signature and acknowledgement status." },
   late: { title: "Late arrivals", description: "Rostered shifts clocked into more than 5 minutes after the start." },
   absent: { title: "Absences", description: "Rostered shifts that ended with no clock-in and no approved leave." },
+  payroll: { title: "Payroll readiness", description: "Hours per person for a pay period and whether they are ready to export to payroll." },
   forms: { title: "Forms", description: "Assigned and submitted forms in a pay period with due date, status and reviewer." },
   missing: { title: "Missing punches", description: "Days with a clock-in but no clock-out, or a clock-out with no clock-in." },
 };
 /** Reports that can be emailed on a schedule. */
-export const SCHEDULABLE: ReportType[] = ["timesheet", "attendance", "leave", "labour", "late", "absent", "missing", "forms"];
+export const SCHEDULABLE: ReportType[] = ["timesheet", "attendance", "leave", "labour", "late", "absent", "missing", "forms", "payroll"];
 export const isReportType = (t: string): t is ReportType => t in REPORTS;
 
 export type ReportFilters = { period?: string; site?: string; employee?: string; verify?: string; docStatus?: string; category?: string };
@@ -243,6 +245,55 @@ export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: R
       rows: out.map(({ shift }) => ({ date: fmtDay(ymdIn(shift.startsAt, DEFAULT_TZ)), ...label(shift.employeeId), site: siteName.get(shift.siteId) ?? "—", shift: when(shift) })),
       totals: { date: "Total", shift: `${out.length}` },
       note: "Only published shifts that have finished. Days covered by approved leave are left out.",
+    };
+  }
+
+  if (type === "payroll") {
+    const { company, leave } = await companyMappings(tx, tenantId);
+    const leaveRows = await tx
+      .select({ employeeId: leaveRequests.employeeId, hours: leaveRequests.hours })
+      .from(leaveRequests)
+      .where(and(eq(leaveRequests.status, "approved"), gte(leaveRequests.startDate, ts.period.startYmd), lte(leaveRequests.startDate, addDays(ts.period.startYmd, ts.period.days - 1))));
+    const leaveH = new Map<string, number>();
+    for (const l of leaveRows) leaveH.set(l.employeeId, (leaveH.get(l.employeeId) ?? 0) + Number(l.hours));
+    const out = rows.map((r) => {
+      const e = r.employee;
+      const cats = payCategories({ hourlyRate: e.hourlyRate ? Number(e.hourlyRate) : null, leaveTypes: leave, company, person: e.payrollMappings });
+      return { r, ready: exportReadiness({ excluded: e.payrollExcluded, externalId: e.payrollExternalId, rows: cats }), leave: leaveH.get(e.id) ?? 0 };
+    });
+    const blocked = out.filter((o) => !o.ready.ready && o.ready.label === "Blocked").length;
+    return {
+      ...base,
+      columns: [
+        { key: "employee", label: "Employee" },
+        { key: "code", label: "ID" },
+        { key: "payrollId", label: "Payroll ID" },
+        { key: "ordinary", label: "Ordinary h", numeric: true },
+        { key: "overtime", label: "Overtime h", numeric: true },
+        { key: "leave", label: "Leave h", numeric: true },
+        { key: "timesheet", label: "Timesheet" },
+        { key: "status", label: "Export" },
+        { key: "detail", label: "Detail" },
+      ],
+      rows: out.map(({ r, ready, leave: lh }) => ({
+        employee: `${r.employee.firstName} ${r.employee.lastName}`,
+        code: r.employee.code,
+        payrollId: r.employee.payrollExternalId ?? "—",
+        ordinary: h1(r.calc.ordinary),
+        overtime: h1(r.calc.overtime),
+        leave: h1(lh),
+        timesheet: statusLabel[r.status],
+        status: ready.label,
+        detail: ready.detail || "—",
+      })),
+      totals: {
+        employee: "Total",
+        ordinary: h1(sum(out, (o) => o.r.calc.ordinary)),
+        overtime: h1(sum(out, (o) => o.r.calc.overtime)),
+        leave: h1(sum(out, (o) => o.leave)),
+        status: blocked ? `${blocked} blocked` : "",
+      },
+      note: "No payroll provider is connected yet, so nothing is sent. Blocked people need a payroll ID or a pay category mapping first.",
     };
   }
 
