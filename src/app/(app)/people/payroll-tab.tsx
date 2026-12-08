@@ -2,6 +2,7 @@ import { Banknote, Car, Factory, Pencil, Receipt } from "lucide-react";
 import Link from "next/link";
 import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice, Table, Td, Th, THead, Tr, type Tone } from "@/components/ui";
 import type { employees } from "@/db/schema";
+import { dollars } from "@/lib/expenses/rules";
 import { fmtDateTime } from "@/lib/format";
 import { MAPPING_STATUS, type MappingStatus, type PersonPayroll } from "@/lib/payroll";
 import { savePayroll } from "./actions";
@@ -145,7 +146,21 @@ export function PayrollTab({ person, data, isAdmin, editing, notice }: { person:
       </CollapsibleSection>
 
       <ModuleSummary title="Production Earnings" icon={Factory} period={data.period.label} module="Production" />
-      <ModuleSummary title="Expenses" icon={Receipt} period={data.period.label} module="Expenses" />
+      {data.expenses ? (
+        <CollapsibleSection title="Expenses">
+          <div className="flex items-center gap-3 text-xs">
+            <Receipt className="size-5 text-subtle" strokeWidth={1.5} />
+            <span className="flex-1 text-subtle">
+              Pay period {data.period.label}: {data.expenses.count} approved claim{data.expenses.count === 1 ? "" : "s"}, {dollars(data.expenses.cents)} to reimburse. Mileage is counted separately.
+            </span>
+            <Link href={`/expenses?person=${person.id}&period=${data.period.startYmd}`} className={buttonClass.secondary}>
+              View Expenses
+            </Link>
+          </div>
+        </CollapsibleSection>
+      ) : (
+        <ModuleSummary title="Expenses" icon={Receipt} period={data.period.label} module="Expenses" />
+      )}
       <ModuleSummary title="Mileage" icon={Car} period={data.period.label} module="Mileage" />
 
       <CollapsibleSection title="Payroll History">

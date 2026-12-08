@@ -260,6 +260,20 @@
       "when": 1796759221078,
       "tag": "0036_public_holidays_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796760121541,
+      "tag": "0037_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796760125501,
+      "tag": "0038_expenses_rls",
+      "breakpoints": true
     }
   ]
 }

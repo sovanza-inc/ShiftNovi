@@ -33,6 +33,12 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 | Admin 2FA | Admins and super admins confirm sign-in by SMS, email code or authenticator app (TOTP with QR); Settings → Security | `src/lib/auth/mfa.ts`, `src/lib/auth/totp.ts`, `src/app/login/verify` |
 | Documents | Per-person documents: categories, versions, expiry, verification, e-signature, acknowledgement, confidential (admin-only), logged downloads, expiry reminders job, staff My documents | `src/lib/documents`, `src/app/(app)/people/document*`, `src/app/documents/[id]`, `scripts/document-reminders.ts` |
 
+### Added 9 Dec
+
+| Area | What works | Code |
+|---|---|---|
+| Expenses (Mobile and ZKTeco plans) | Staff **My expenses**: submit a claim (category, amount, date, shop, what for, up to 5 receipts as JPG/PNG/HEIC/PDF), history, withdraw while awaiting approval; exact duplicates (same person, category, amount, date) are refused unless the earlier one was rejected or withdrawn. Managers and admins **Expenses**: list filtered by status, person and pay period, claim page with receipts, approve or reject (reason required to reject); both sides are notified and audited. Settings → Expenses holds the categories (8 standard plus custom). The person's Payroll tab shows approved claims for the pay period with a View Expenses link. Amounts are stored in cents | `src/lib/expenses`, `src/app/(app)/expenses`, `src/app/(app)/me/expenses`, `src/app/(app)/settings/expenses`, `src/app/expense-files`, migrations `0037`–`0038` |
+
 ### Added 5–7 Dec
 
 | Area | What works | Code |
@@ -113,8 +119,8 @@ See "Project structure" in `README.md`. The essentials:
 |---|---|
 | `pnpm typecheck` · `pnpm lint` | Must be clean before committing |
 | `pnpm format` | Prettier. Run it twice; the second run should change nothing |
-| `pnpm test` | Unit tests (Vitest), 120 tests |
-| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk, report-attendance, form-export, pay-conditions, holidays. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
+| `pnpm test` | Unit tests (Vitest), 130 tests |
+| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk, report-attendance, form-export, pay-conditions, holidays, expenses. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
 | `pnpm build` | Production build. Run it before committing larger changes |
 
 Conventions:
@@ -182,7 +188,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 ## 9. Suggested next steps
 
 1. **Clone the repo** (`git clone https://github.com/sovanza-inc/ShiftNovi.git`, branch `feature/foundation`) and get the secrets privately (§2).
-2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
+2. **Tasks, Messaging**, then Production, Mileage and Visitors. Expenses v1 is built (see §1): still to do there are AI receipt recognition (Novi AI), including approved claims in payroll exports (there is no `reimbursed` state yet, so nothing stops a claim being exported twice once exports exist), a mobile camera flow beyond the file picker, an Expenses report, and an optional "receipt required over $X" rule.
 3. **Reports:** rejected scans (the database keeps no record of rejected terminal scans yet, so that needs a device-side log first). Documents, Late arrivals, Absences, Missing punches, Forms and Payroll readiness reports exist, with Excel/PDF export; the attendance and forms ones can be saved as schedules (migrations `0032`–`0033` extend the `report_type` enum), but nothing sends scheduled reports until the cron jobs run on the server.
 4. **Forms extras:** event-triggered forms (before/after shift, new site), assignment by shift/task/department, multi-step approvals, offline completion (needs the mobile app). Done: per-form export of submissions with answers (CSV/Excel/PDF from the template page, `/forms/export`) and the Forms report.
 5. **Pay rules engine:** the Pay Conditions screens and admin-entered data exist (see §8). Public holiday calendars exist (Settings → Public holidays, `src/lib/holidays`, migrations `0035`–`0036`: admin-entered holidays, national or per state, and each site follows a state; nothing reads them yet). Still to do: future-dated rate changes, retrospective-change flags on approved timesheets, and the award library, overtime/penalty rules and itemised calculation, which wait on the award data source.

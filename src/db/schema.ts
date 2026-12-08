@@ -865,6 +865,59 @@ export const documentRequirements = pgTable(
   (t) => [index("document_requirements_tenant_idx").on(t.tenantId)],
 );
 
+// Expenses: claims for money a person spent, with receipts, approved or rejected by a manager. Amounts are in cents.
+export const expenseCategories = pgTable(
+  "expense_categories",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: text("name").notNull(),
+    builtIn: boolean("built_in").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(99),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("expense_categories_uq").on(t.tenantId, t.name)],
+);
+
+export const expenseStatusEnum = pgEnum("expense_status", ["submitted", "approved", "rejected", "withdrawn"]);
+
+export const expenseClaims = pgTable(
+  "expense_claims",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => expenseCategories.id, { onDelete: "restrict" }),
+    amountCents: integer("amount_cents").notNull(),
+    spentOn: date("spent_on").notNull(),
+    merchant: text("merchant"),
+    description: text("description").notNull(),
+    status: expenseStatusEnum("status").notNull().default("submitted"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("expense_claims_employee_idx").on(t.tenantId, t.employeeId, t.spentOn), index("expense_claims_status_idx").on(t.tenantId, t.status)],
+);
+
+export const expenseAttachments = pgTable("expense_attachments", {
+  id: id(),
+  tenantId: tenantId(),
+  claimId: uuid("claim_id")
+    .notNull()
+    .references(() => expenseClaims.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => files.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
 // Public holidays, entered by an admin. region is "national" or a state/territory code; a site gets the national ones
 // plus those of its own holidayRegion (lead spec D3 §6). Feeds the penalty rates once the award engine exists.
 export const publicHolidays = pgTable(

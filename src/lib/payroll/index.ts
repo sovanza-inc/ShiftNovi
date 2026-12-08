@@ -1,8 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, like } from "drizzle-orm";
+import { and, asc, desc, eq, gte, like, lte } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { auditLog, employees, leaveTypes, tenants, users } from "@/db/schema";
+import { auditLog, employees, expenseClaims, leaveTypes, tenants, users } from "@/db/schema";
 import { payPeriodAt } from "@/lib/attendance/workforce";
+import { addDays } from "@/lib/dates";
+import { planHas, planOf } from "@/lib/nav";
 import { exportBlocked, payCategories } from "./rules";
 
 export * from "./rules";
@@ -23,7 +25,7 @@ export async function companyMappings(tx: Tx, tenantId: string) {
 
 /** Everything the People → Payroll tab shows (§3–8). Production, expenses, mileage and exports start with those modules. */
 export async function loadPayroll(tx: Tx, tenantId: string, person: typeof employees.$inferSelect) {
-  const [t] = await tx.select({ anchor: tenants.payPeriodStart, days: tenants.payPeriodDays }).from(tenants).where(eq(tenants.id, tenantId));
+  const [t] = await tx.select({ anchor: tenants.payPeriodStart, days: tenants.payPeriodDays, plan: tenants.planCode }).from(tenants).where(eq(tenants.id, tenantId));
   const { company, leave } = await companyMappings(tx, tenantId);
   const rows = payCategories({ hourlyRate: person.hourlyRate ? Number(person.hourlyRate) : null, leaveTypes: leave, company, person: person.payrollMappings });
   const history = await tx
@@ -33,12 +35,28 @@ export async function loadPayroll(tx: Tx, tenantId: string, person: typeof emplo
     .where(and(eq(auditLog.entity, "person"), eq(auditLog.entityId, person.id), like(auditLog.action, "payroll.%")))
     .orderBy(desc(auditLog.createdAt))
     .limit(20);
+  const period = payPeriodAt(t.anchor, t.days);
+  // Approved expense claims for the pay period (mileage will be kept separate so nothing is counted twice).
+  const claims = planHas(planOf(t.plan), "expenses")
+    ? await tx
+        .select({ cents: expenseClaims.amountCents })
+        .from(expenseClaims)
+        .where(
+          and(
+            eq(expenseClaims.employeeId, person.id),
+            eq(expenseClaims.status, "approved"),
+            gte(expenseClaims.spentOn, period.startYmd),
+            lte(expenseClaims.spentOn, addDays(period.startYmd, t.days - 1)),
+          ),
+        )
+    : null;
   return {
     provider: payrollProvider(),
     employeeMapped: Boolean(person.payrollExternalId),
     rows,
     blocked: exportBlocked(rows),
-    period: payPeriodAt(t.anchor, t.days),
+    period,
+    expenses: claims ? { count: claims.length, cents: claims.reduce((n, c) => n + c.cents, 0) } : null,
     history,
   };
 }
