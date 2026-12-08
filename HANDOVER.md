@@ -39,6 +39,7 @@ ShiftNovi is workforce management for Australian businesses: people, rostering, 
 |---|---|---|
 | Forms | Admin Forms module (Mobile and ZKTeco plans): template builder (15 field types, required, conditional questions, versioning), publish/archive, assignment (people, role, site, team, employment type, everyone; once/daily/weekly/monthly), on-demand forms (incident/hazard), review (approve, reject, ask for changes), staff My forms (draft, submit, signature pad, photo/file, location), profile Documents & Forms → Forms sub-tab | `src/lib/forms`, `src/app/(app)/forms`, `src/app/(app)/me/forms`, `src/components/forms`, `src/app/form-files`, migrations `0024`–`0025` |
 | Clock-In & Access | Mobile access on/off, email/SMS invitations (resend, revoke, automatic app status), clock-in settings (organisation default or custom per person: GPS, geofence, photo, offline per clock-in/out, allow breaks), mobile module permissions by plan and person type, Access History. Browser clock-in follows these settings. Mobile Apps module (Operations) holds the organisation defaults and the outside-geofence rule | `src/lib/mobile`, `src/app/(app)/people/access-*`, `src/app/(app)/mobile-apps`, `src/components/mobile`, migration `0026` |
+| Documents extras | Document requests (ask a person to upload, then review: accept or reject; staff upload from My documents), Documents report with status/category filters and CSV, Excel and PDF export (dependency-free writers in `src/lib/reports/export.ts`), required documents for rostering (Settings → Documents: scope all/site/role, warn or block; enforced when saving a shift, publishing a week, claiming and approving open shifts), bulk upload (up to 20 files, one server action per file) | `src/lib/documents/{requirements,compliance}.ts`, `src/app/(app)/people/{document-request-actions,bulk-upload-form}`, `src/app/(app)/roster`, `src/app/(app)/settings/documents`, migrations `0028`–`0031` |
 | Payroll tab | Integration status, payroll employee ID, export eligibility and exclusion, pay categories with rates from Pay Conditions and mappings (company defaults in Settings → Payroll mapping, per-person overrides, statuses, audit), exports blocked while a category needs mapping. Production, Expenses, Mileage and Payroll History sections are placeholders until those modules / a payroll provider exist | `src/lib/payroll`, `src/app/(app)/people/payroll-*`, `src/app/(app)/settings/payroll`, migration `0027` |
 
 ---
@@ -112,8 +113,8 @@ See "Project structure" in `README.md`. The essentials:
 |---|---|
 | `pnpm typecheck` · `pnpm lint` | Must be clean before committing |
 | `pnpm format` | Prettier. Run it twice; the second run should change nothing |
-| `pnpm test` | Unit tests (Vitest), 69 tests |
-| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
+| `pnpm test` | Unit tests (Vitest), 88 tests |
+| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
 | `pnpm build` | Production build. Run it before committing larger changes |
 
 Conventions:
@@ -182,8 +183,8 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 
 1. **Clone the repo** (`git clone https://github.com/sovanza-inc/ShiftNovi.git`, branch `feature/foundation`) and get the secrets privately (§2).
 2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
-3. **Reports:** late, absent, missing punches, documents and forms; Excel and PDF export.
-4. **Documents extras:** document requests, bulk upload, roster warnings for missing or expired mandatory documents, exports.
+3. **Reports:** late, absent, missing punches, rejected scans, forms and payroll (the Documents report and Excel/PDF export already exist).
+4. **Forms extras.**
 5. **Groundwork for the pay rules engine** (Pay Conditions screens, admin-entered rules, public holidays) until the award data source is confirmed.
 
 The NFC module, native apps, live payroll sync, real payments, emails and SMS all depend on §7.
