@@ -7,9 +7,10 @@ import { z } from "zod";
 import { withTenant } from "@/db";
 import { auditLog, availabilityPeriods, employees, leaveRequests, shiftClaims, shifts, sites } from "@/db/schema";
 import { shiftTimes } from "@/lib/roster";
+import { assignmentIssues, blocking as blockingIssues, issueText, shiftIssues } from "@/lib/documents/compliance";
 import { requireRole } from "@/lib/auth/session";
 import { notify } from "@/lib/notifications";
-import { DEFAULT_TZ, addDays, zonedToUtc } from "@/lib/dates";
+import { DEFAULT_TZ, addDays, ymdIn, zonedToUtc } from "@/lib/dates";
 
 export type ShiftFormState = { error?: string };
 
@@ -36,6 +37,7 @@ export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const v = parsed.data;
 
+  let warned = false;
   const result = await withTenant(active.tenantId, async (tx) => {
     const [site] = await tx.select().from(sites).where(eq(sites.id, v.siteId));
     if (!site) return { error: "Choose a site." };
@@ -70,6 +72,11 @@ export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<
       const [who] = await tx.select({ r: employees.workRestrictions }).from(employees).where(eq(employees.id, v.employeeId));
       const blocking = (who?.r ?? []).find((r) => r.mode === "block" && (!r.from || r.from <= v.day) && (!r.until || r.until >= v.day));
       if (blocking) return { error: `Work restriction: ${blocking.text}` };
+      // Required documents (Settings → Documents): "block" stops the shift, "warn" saves it and flags it on the roster.
+      const docIssues = await assignmentIssues(tx, v.employeeId, { siteId: site.id, role: v.role || null, day: v.day });
+      const stop = blockingIssues(docIssues);
+      if (stop.length) return { error: `Missing required documents for this duty: ${issueText(stop)}. Roster someone else, or update their documents first.` };
+      warned = docIssues.length > 0;
     }
 
     const values = { siteId: site.id, employeeId: v.employeeId || null, ...times, breakMinutes: v.breakMinutes, role: v.role || null, status: "draft" as const };
@@ -87,7 +94,7 @@ export async function saveShift(_prev: ShiftFormState, form: FormData): Promise<
   });
   if (result) return result;
   revalidatePath("/roster");
-  redirect(back(v.week, v.filter));
+  redirect(`${back(v.week, v.filter)}${warned ? "&docwarn=1" : ""}`);
 }
 
 export async function deleteShift(id: string, week: string, filter: string) {
@@ -152,12 +159,17 @@ export async function copyLastWeek(week: string, filter: string) {
 export async function publishWeek(week: string, filter: string, form: FormData) {
   const { user, active } = await requireRole("manager");
   const { from, to } = weekRange(week);
+  let blockedCount = 0;
   await withTenant(active.tenantId, async (tx) => {
     const drafts = await tx
-      .select({ id: shifts.id, employeeId: shifts.employeeId })
+      .select({ id: shifts.id, employeeId: shifts.employeeId, siteId: shifts.siteId, role: shifts.role, startsAt: shifts.startsAt })
       .from(shifts)
       .where(and(eq(shifts.status, "draft"), gte(shifts.startsAt, from), lt(shifts.startsAt, to), filter ? eq(shifts.siteId, filter) : undefined));
     if (!drafts.length) return;
+    // Documents can expire after a shift was saved, so "block" requirements are checked again before publishing.
+    const issues = await shiftIssues(tx, drafts);
+    blockedCount = drafts.filter((d) => blockingIssues(issues.get(d.id) ?? []).length).length;
+    if (blockedCount) return;
     await tx
       .update(shifts)
       .set({ status: "published" })
@@ -188,12 +200,13 @@ export async function publishWeek(week: string, filter: string, form: FormData) 
     });
   });
   revalidatePath("/roster");
-  redirect(`${back(week, filter)}&published=1`);
+  redirect(blockedCount ? `${back(week, filter)}&pubblocked=${blockedCount}` : `${back(week, filter)}&published=1`);
 }
 
 /** Approve one staff claim on an open shift: the shift is assigned and other claims on it are declined. */
 export async function approveClaim(claimId: string, week: string, filter: string) {
   const { user, active } = await requireRole("manager");
+  let claimBlocked = false;
   await withTenant(active.tenantId, async (tx) => {
     const [claim] = await tx
       .select()
@@ -208,6 +221,12 @@ export async function approveClaim(claimId: string, week: string, filter: string
       .where(and(eq(shifts.employeeId, claim.employeeId), lt(shifts.startsAt, shift.endsAt), gt(shifts.endsAt, shift.startsAt)));
     if (clash.length) {
       await tx.update(shiftClaims).set({ status: "declined", decidedBy: user.id, decidedAt: new Date() }).where(eq(shiftClaims.id, claimId));
+      return;
+    }
+    // Same document rule as rostering: a blocking requirement stops the approval and leaves the claim pending.
+    const docIssues = await assignmentIssues(tx, claim.employeeId, { siteId: shift.siteId, role: shift.role, day: ymdIn(shift.startsAt) });
+    if (blockingIssues(docIssues).length) {
+      claimBlocked = true;
       return;
     }
     await tx.update(shifts).set({ employeeId: claim.employeeId }).where(eq(shifts.id, shift.id));
@@ -231,5 +250,5 @@ export async function approveClaim(claimId: string, week: string, filter: string
   });
   revalidatePath("/roster");
   revalidatePath("/me", "layout");
-  redirect(back(week, filter));
+  redirect(`${back(week, filter)}${claimBlocked ? "&claimblocked=1" : ""}`);
 }

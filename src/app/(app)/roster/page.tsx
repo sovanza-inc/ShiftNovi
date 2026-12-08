@@ -1,8 +1,9 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Avatar, Badge, buttonClass, Card, cn, DefinitionList, Drawer, EmptyState, Modal, Notice, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
 import { fmtHm, fmtTime } from "@/lib/format";
+import { assignmentIssues, blocking, type Issue, issueText, shiftIssues } from "@/lib/documents/compliance";
 import { rosterWeek, shiftHours } from "@/lib/roster";
 import { requireRole } from "@/lib/auth/session";
 import { approveClaim, copyLastWeek, deleteShift, publishWeek } from "./actions";
@@ -28,7 +29,19 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
   const week = typeof sp.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? mondayOf(sp.week) : mondayOf(today);
   const filter = typeof sp.site === "string" && /^[0-9a-f-]{36}$/.test(sp.site) ? sp.site : "";
   const editing = typeof sp.shift === "string" ? sp.shift : null;
-  const r = await withTenant(active.tenantId, (tx) => rosterWeek(tx, week, filter || undefined));
+  const { r, issues, claimIssues } = await withTenant(active.tenantId, async (tx) => {
+    const r = await rosterWeek(tx, week, filter || undefined);
+    // Required documents: which rostered shifts have a missing or expired document, and the same for each open-shift claimant.
+    const issues = await shiftIssues(tx, r.shifts);
+    const claimIssues = new Map<string, Issue[]>();
+    const open = typeof sp.shift === "string" ? r.shifts.find((s) => s.id === sp.shift && !s.employeeId) : null;
+    if (open)
+      for (const c of r.claims.filter((c) => c.shiftId === open.id))
+        claimIssues.set(c.id, await assignmentIssues(tx, c.employeeId, { siteId: open.siteId, role: open.role, day: ymdIn(open.startsAt) }));
+    return { r, issues, claimIssues };
+  });
+  const flagged = [...issues.values()];
+  const blockedShifts = flagged.filter((i) => blocking(i).length).length;
 
   const q = (extra: Record<string, string> = {}) => `/roster?${new URLSearchParams({ week, ...(filter ? { site: filter } : {}), ...extra })}`;
   const siteName = new Map(r.sites.map((s) => [s.id, s.name]));
@@ -58,8 +71,24 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
       />
 
       {sp.published === "1" && <Notice>Roster published. Staff on these shifts can see them now.</Notice>}
+      {sp.docwarn === "1" && (
+        <Notice tone="warning" icon={<TriangleAlert className="size-4 shrink-0" />}>
+          Shift saved, but this person is missing or has an expired document for this duty. Look for the warning on the shift.
+        </Notice>
+      )}
+      {typeof sp.pubblocked === "string" && (
+        <Notice tone="danger" icon={<TriangleAlert className="size-4 shrink-0" />}>
+          Not published: {sp.pubblocked} shift{sp.pubblocked === "1" ? " has" : "s have"} a required document that is missing or expired. Fix or reassign the shifts marked with a warning, then publish
+          again.
+        </Notice>
+      )}
+      {sp.claimblocked === "1" && (
+        <Notice tone="danger" icon={<TriangleAlert className="size-4 shrink-0" />}>
+          That claim can&apos;t be approved: the person is missing a required document for this duty.
+        </Notice>
+      )}
 
-      <Card className="mb-5 grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
+      <Card className="mb-5 grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-5">
         {[
           [
             "Rostered hours",
@@ -70,6 +99,12 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
           ["People rostered", r.peopleRostered, `of ${r.staff.length} active`, "text-navy"],
           ["Open shifts", r.open.length, "need an employee", r.open.length ? "text-warning" : "text-navy"],
           ["Draft changes", r.drafts, r.drafts ? "ready to publish" : "all published", "text-navy"],
+          [
+            "Document issues",
+            flagged.length,
+            flagged.length ? `shift${flagged.length === 1 ? "" : "s"} need attention${blockedShifts ? ` (${blockedShifts} blocking)` : ""}` : "all clear",
+            flagged.length ? (blockedShifts ? "text-danger" : "text-warning") : "text-navy",
+          ],
         ].map(([label, value, foot, tone]) => (
           <div key={label as string}>
             <p className="text-[11px] text-subtle">{label}</p>
@@ -180,8 +215,19 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                                 editing === s.id && "ring-2 ring-primary/30",
                               )}
                             >
-                              <span className="block text-[12px] font-semibold text-navy">
-                                {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
+                              <span className="flex items-center justify-between text-[12px] font-semibold text-navy">
+                                <span>
+                                  {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
+                                </span>
+                                {issues.get(s.id) && (
+                                  <span
+                                    title={issueText(issues.get(s.id)!)}
+                                    aria-label={`Document issue: ${issueText(issues.get(s.id)!)}`}
+                                    className={blocking(issues.get(s.id)!).length ? "text-danger" : "text-warning"}
+                                  >
+                                    <TriangleAlert className="size-3.5" />
+                                  </span>
+                                )}
                               </span>
                               <span className="block truncate text-[10px] text-subtle">{filter ? (s.role ?? e.jobTitle) : siteName.get(s.siteId)}</span>
                               <span className="block text-[10px] text-faint">{s.status === "draft" ? <b className="font-medium text-primary">Draft change</b> : `${s.breakMinutes} min break`}</span>
@@ -268,6 +314,20 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
               {editShift.teamId ? <span className="ml-2">{teamName.get(editShift.teamId)}</span> : null}
             </p>
           )}
+          {editShift && issues.get(editShift.id) && (
+            <div className={cn("mb-5 rounded-lg border p-4", blocking(issues.get(editShift.id)!).length ? "border-danger/30 bg-danger-soft" : "border-warning/40 bg-warning-soft")}>
+              <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                <TriangleAlert className="size-4" /> Required documents
+              </p>
+              <ul className="mt-1.5 grid gap-1 text-xs text-ink">
+                {issues.get(editShift.id)!.map((i) => (
+                  <li key={i.requirementId}>
+                    {i.detail} <span className="text-subtle">· {i.mode === "block" ? "blocks publishing" : "warning only"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {editShift && !editShift.employeeId && r.claims.some((c) => c.shiftId === editShift.id) && (
             <div className="mb-5 rounded-lg border border-primary/30 bg-pale/50 p-4">
               <p className="text-[13px] font-semibold text-ink">Claims from staff</p>
@@ -280,6 +340,12 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                       <Avatar name={`${c.firstName} ${c.lastName}`} src={c.photoUrl} size={26} />
                       <span className="flex-1 text-xs text-ink">
                         {c.firstName} {c.lastName}
+                        {(claimIssues.get(c.id) ?? []).length > 0 && (
+                          <span className={cn("block text-[11px]", blocking(claimIssues.get(c.id)!).length ? "text-danger" : "text-warning")}>
+                            {issueText(claimIssues.get(c.id)!)}
+                            {blocking(claimIssues.get(c.id)!).length > 0 && " · can't be approved"}
+                          </span>
+                        )}
                       </span>
                       <form action={approveClaim.bind(null, c.id, week, filter)}>
                         <button className={cn(buttonClass.primary, "h-8 text-xs")}>Approve</button>

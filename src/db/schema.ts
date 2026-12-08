@@ -834,6 +834,32 @@ export const documentRequests = pgTable(
   (t) => [index("document_requests_employee_idx").on(t.tenantId, t.employeeId, t.status)],
 );
 
+// Required documents for rostering (D7 "Rostering block or warning when mandatory documents are missing or expired,
+// applied only to the affected duties"). A requirement applies to every shift, one site, or one shift role.
+export const requirementScopeEnum = pgEnum("requirement_scope", ["all", "site", "role"]);
+export const requirementModeEnum = pgEnum("requirement_mode", ["warn", "block"]);
+
+export const documentRequirements = pgTable(
+  "document_requirements",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: text("name").notNull(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => documentCategories.id),
+    // Optional: the document's type or name must match this (case-insensitive), e.g. "Working with Children Check".
+    docType: text("doc_type"),
+    scope: requirementScopeEnum("scope").notNull().default("all"),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "cascade" }),
+    role: text("role"),
+    mode: requirementModeEnum("mode").notNull().default("warn"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("document_requirements_tenant_idx").on(t.tenantId)],
+);
+
 // Forms module (lead spec D7 part B, §17). Templates are built centrally; each person gets one form_request per
 // occurrence (one-time, recurring, or on demand), which carries their answers and the review outcome.
 export type FormFieldType =

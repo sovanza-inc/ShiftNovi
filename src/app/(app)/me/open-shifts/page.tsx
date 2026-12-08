@@ -16,6 +16,7 @@ const errors: Record<string, string> = {
   gone: "That shift has already been filled or removed.",
   clash: "You already have a shift that overlaps that one.",
   leave: "You have leave booked that day.",
+  documents: "A document required for this shift is missing or expired. Upload a current one or ask your manager.",
   unlinked: "Your login isn't linked to an employee record yet.",
 };
 const claimTone = { pending: "warning", approved: "success", declined: "danger", withdrawn: "neutral" } as const;

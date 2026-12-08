@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withTenant } from "@/db";
 import { auditLog, leaveRequests, shiftClaims, shifts } from "@/db/schema";
+import { assignmentIssues, blocking } from "@/lib/documents/compliance";
 import { myEmployee } from "@/lib/people/employee";
 import { notify } from "@/lib/notifications";
 import { requireRole } from "@/lib/auth/session";
@@ -32,6 +33,8 @@ export async function claimShift(shiftId: string) {
       .from(leaveRequests)
       .where(and(eq(leaveRequests.employeeId, me.e.id), inArray(leaveRequests.status, ["pending", "approved"]), lte(leaveRequests.startDate, day), gte(leaveRequests.endDate, day)));
     if (away.length) return "leave";
+    // A "block" required document that's missing or expired stops the claim (warnings are left for the manager).
+    if (blocking(await assignmentIssues(tx, me.e.id, { siteId: shift.siteId, role: shift.role, day })).length) return "documents";
     const [row] = await tx
       .insert(shiftClaims)
       .values({ tenantId: active.tenantId, shiftId, employeeId: me.e.id })
