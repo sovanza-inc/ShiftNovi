@@ -1,22 +1,26 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
-import { devices, employees, leaveRequests, leaveTypes, punches, sites, tenants, users } from "@/db/schema";
+import { devices, documentCategories, documents, employees, leaveRequests, leaveTypes, punches, sites, tenants, users } from "@/db/schema";
 import { fmtDay, fmtTime, verifyLabel } from "@/lib/format";
 import { periodTimesheets } from "@/lib/timesheets";
 import { payPeriodAt } from "@/lib/attendance/workforce";
 import { DEFAULT_TZ, addDays, ymdIn } from "@/lib/dates";
+import { canView, expiryStatus } from "@/lib/documents";
+import { EXPIRY, VERIFY } from "@/lib/documents/labels";
 
-export type ReportType = "timesheet" | "attendance" | "leave" | "labour";
+export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents";
 export const REPORTS: Record<ReportType, { title: string; description: string }> = {
   timesheet: { title: "Timesheet", description: "Hours per employee, overtime and approval status for a pay period." },
   attendance: { title: "Attendance", description: "Each day's clock-in and clock-out with source and verification method." },
   leave: { title: "Leave", description: "Leave requests in a pay period with type, hours and decision." },
   labour: { title: "Labour cost", description: "Hours and estimated cost by site against the labour budget." },
+  documents: { title: "Documents", description: "Every person's documents with expiry, verification, signature and acknowledgement status." },
 };
 export const isReportType = (t: string): t is ReportType => t in REPORTS;
 
-export type ReportFilters = { period?: string; site?: string; employee?: string; verify?: string };
+export type ReportFilters = { period?: string; site?: string; employee?: string; verify?: string; docStatus?: string; category?: string };
+export type ReportViewer = { role: "admin" | "manager" | "employee" };
 export type Column = { key: string; label: string; numeric?: boolean };
 export type Report = { title: string; periodLabel: string; periodStart: string; columns: Column[]; rows: Record<string, string | number>[]; totals?: Record<string, string | number>; note?: string };
 
@@ -37,7 +41,8 @@ export async function periodOptions(tx: Tx, tenantId: string) {
 }
 
 /** Build a report. The caller's tenant scope (RLS) limits it to what that user's workspace holds. */
-export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: ReportFilters): Promise<Report> {
+export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: ReportFilters, viewer: ReportViewer = { role: "manager" }): Promise<Report> {
+  if (type === "documents") return documentsReport(tx, f, viewer);
   const siteId = uuid(f.site);
   const employeeId = uuid(f.employee);
   const ts = await periodTimesheets(tx, tenantId, { period: f.period, siteId });
@@ -268,6 +273,81 @@ export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: R
   };
 }
 
+export const DOC_STATUS_FILTERS = [
+  ["expiring", "Expiring soon (30 days)"],
+  ["expired", "Expired"],
+  ["valid", "Valid"],
+  ["none", "No expiry"],
+  ["awaiting", "Awaiting signature or acknowledgement"],
+  ["unverified", "Verification pending or rejected"],
+] as const;
+
+/** D7 documents export: one row per active document the viewer may see (managers never see confidential ones). */
+async function documentsReport(tx: Tx, f: ReportFilters, viewer: ReportViewer): Promise<Report> {
+  const today = ymdIn(new Date());
+  const categoryId = uuid(f.category);
+  const rows = await tx
+    .select({ d: documents, category: documentCategories.name, first: employees.firstName, last: employees.lastName, code: employees.code })
+    .from(documents)
+    .innerJoin(employees, eq(employees.id, documents.employeeId))
+    .innerJoin(documentCategories, eq(documentCategories.id, documents.categoryId))
+    .where(and(isNull(documents.archivedAt), inArray(employees.status, ["active", "inactive"]), categoryId ? eq(documents.categoryId, categoryId) : undefined))
+    .orderBy(asc(documents.expiryDate), asc(employees.firstName), asc(documents.name));
+  const visible = rows.filter((r) => canView(r.d, { role: viewer.role, employeeId: null }));
+  const withStatus = visible.map((r) => ({ ...r, status: expiryStatus(r.d.expiryDate, today) }));
+  const kept = withStatus.filter((r) => {
+    switch (f.docStatus) {
+      case "expiring":
+      case "expired":
+      case "valid":
+      case "none":
+        return r.status === f.docStatus;
+      case "awaiting":
+        return (r.d.needsSignature && !r.d.signedAt) || (r.d.needsAck && !r.d.acknowledgedAt);
+      case "unverified":
+        return r.d.verification === "pending" || r.d.verification === "rejected";
+      default:
+        return true;
+    }
+  });
+  const hidden = rows.length - visible.length;
+  const date = (ymd: string | null) => ymd ?? "";
+  return {
+    title: REPORTS.documents.title,
+    periodLabel: `As at ${today}`,
+    periodStart: today,
+    columns: [
+      { key: "person", label: "Person" },
+      { key: "code", label: "ID" },
+      { key: "category", label: "Category" },
+      { key: "document", label: "Document" },
+      { key: "type", label: "Type" },
+      { key: "number", label: "Number" },
+      { key: "expiry", label: "Expiry" },
+      { key: "status", label: "Expiry status" },
+      { key: "verification", label: "Verification" },
+      { key: "signature", label: "Signature" },
+      { key: "ack", label: "Acknowledgement" },
+      { key: "confidential", label: "Confidential" },
+    ],
+    rows: kept.map((r) => ({
+      person: `${r.first} ${r.last}`,
+      code: r.code ?? "",
+      category: r.category,
+      document: r.d.name,
+      type: r.d.docType ?? "",
+      number: r.d.number ?? "",
+      expiry: date(r.d.expiryDate),
+      status: EXPIRY[r.status][0],
+      verification: VERIFY[r.d.verification]?.[0] ?? "Not required",
+      signature: r.d.needsSignature ? (r.d.signedAt ? "Signed" : "Awaiting") : "Not required",
+      ack: r.d.needsAck ? (r.d.acknowledgedAt ? "Acknowledged" : "Awaiting") : "Not required",
+      confidential: r.d.confidential ? "Yes" : "",
+    })),
+    note: hidden > 0 ? `${hidden} confidential document${hidden === 1 ? " is" : "s are"} not shown: only workspace admins can see them.` : "Archived documents are not included.",
+  };
+}
+
 function sum<T>(list: T[], f: (x: T) => number) {
   return list.reduce((n, x) => n + f(x), 0);
 }
@@ -286,7 +366,7 @@ export function toCsv(r: Report) {
 }
 
 export async function reportPickers(tx: Tx, tenantId: string) {
-  const [periods, siteRows, staff] = await sequential([
+  const [periods, siteRows, staff, categories] = await sequential([
     periodOptions(tx, tenantId),
     tx.select({ id: sites.id, name: sites.name }).from(sites).orderBy(asc(sites.name)),
     tx
@@ -294,6 +374,7 @@ export async function reportPickers(tx: Tx, tenantId: string) {
       .from(employees)
       .where(inArray(employees.status, ["active", "inactive"]))
       .orderBy(asc(employees.firstName)),
+    tx.select({ id: documentCategories.id, name: documentCategories.name }).from(documentCategories).orderBy(asc(documentCategories.sortOrder), asc(documentCategories.name)),
   ]);
-  return { periods, sites: siteRows, staff: staff.map((s) => ({ id: s.id, name: `${s.name} ${s.last}` })) };
+  return { periods, sites: siteRows, staff: staff.map((s) => ({ id: s.id, name: `${s.name} ${s.last}` })), categories };
 }

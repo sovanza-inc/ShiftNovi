@@ -1,9 +1,9 @@
-import { Download, SearchX } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, SearchX } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
+import { DOC_STATUS_FILTERS, isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
 import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Report" };
@@ -17,8 +17,10 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
   const { active } = await requireRole("manager");
   const [{ type }, sp] = await Promise.all([params, searchParams]);
   if (!isReportType(type)) notFound();
-  const f: ReportFilters = Object.fromEntries((["period", "site", "employee", "verify"] as const).flatMap((k) => (typeof sp[k] === "string" && sp[k] ? [[k, sp[k] as string]] : [])));
-  const [r, pick] = await withTenant(active.tenantId, async (tx) => [await runReport(tx, active.tenantId, type, f), await reportPickers(tx, active.tenantId)] as const);
+  const f: ReportFilters = Object.fromEntries(
+    (["period", "site", "employee", "verify", "docStatus", "category"] as const).flatMap((k) => (typeof sp[k] === "string" && sp[k] ? [[k, sp[k] as string]] : [])),
+  );
+  const [r, pick] = await withTenant(active.tenantId, async (tx) => [await runReport(tx, active.tenantId, type, f, { role: active.role }), await reportPickers(tx, active.tenantId)] as const);
   const q = new URLSearchParams({ ...f, period: r.periodStart }).toString();
   const generated = new Intl.DateTimeFormat("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Australia/Sydney" }).format(new Date());
 
@@ -30,12 +32,20 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
         meta={`${r.periodLabel} · Generated at ${generated} · ${r.rows.length} row${r.rows.length === 1 ? "" : "s"}`}
         actions={
           <>
-            <Link
-              href={`/reports/schedule?type=${type}&${new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([k]) => k !== "period" && k !== "employee"))).toString()}`}
-              className={buttonClass.secondary}
-            >
-              Schedule report
-            </Link>
+            {type !== "documents" && (
+              <Link
+                href={`/reports/schedule?type=${type}&${new URLSearchParams(Object.fromEntries(Object.entries(f).filter(([k]) => k !== "period" && k !== "employee"))).toString()}`}
+                className={buttonClass.secondary}
+              >
+                Schedule report
+              </Link>
+            )}
+            <a href={`/reports/${type}/export?${q}&format=pdf`} className={buttonClass.secondary} download>
+              <FileText className="size-4" /> PDF
+            </a>
+            <a href={`/reports/${type}/export?${q}&format=xlsx`} className={buttonClass.secondary} download>
+              <FileSpreadsheet className="size-4" /> Excel
+            </a>
             <a href={`/reports/${type}/export?${q}`} className={buttonClass.primary} download>
               <Download className="size-4" /> Export CSV
             </a>
@@ -43,64 +53,96 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
         }
       />
       <Card className="mb-5 p-5">
-        <form className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto]">
-          <label className="grid gap-1.5 text-xs text-ink">
-            Pay period
-            <select name="period" defaultValue={r.periodStart} className={select}>
-              {pick.periods.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1.5 text-xs text-ink">
-            Site
-            <select name="site" defaultValue={f.site ?? ""} className={select}>
-              <option value="">All sites</option>
-              {pick.sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {type === "attendance" ? (
+        {type === "documents" ? (
+          <form className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_auto]">
             <label className="grid gap-1.5 text-xs text-ink">
-              Verification
-              <select name="verify" defaultValue={f.verify ?? ""} className={select}>
-                <option value="">All methods</option>
-                <option value="biometric">Face or fingerprint</option>
-                <option value="weak">Card or password (weak)</option>
-                <option value="location">Browser or app location</option>
-                <option value="manual">Manager edits</option>
+              Status
+              <select name="docStatus" defaultValue={f.docStatus ?? ""} className={select}>
+                <option value="">All documents</option>
+                {DOC_STATUS_FILTERS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
               </select>
             </label>
-          ) : (
-            <span className="hidden xl:block" />
-          )}
-          {type !== "labour" ? (
             <label className="grid gap-1.5 text-xs text-ink">
-              Employee
-              <select name="employee" defaultValue={f.employee ?? ""} className={select}>
-                <option value="">All employees</option>
-                {pick.staff.map((s) => (
+              Category
+              <select name="category" defaultValue={f.category ?? ""} className={select}>
+                <option value="">All categories</option>
+                {pick.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className={cn(buttonClass.secondary, "h-10")}>Apply</button>
+          </form>
+        ) : (
+          <form className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1.2fr_auto]">
+            <label className="grid gap-1.5 text-xs text-ink">
+              Pay period
+              <select name="period" defaultValue={r.periodStart} className={select}>
+                {pick.periods.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1.5 text-xs text-ink">
+              Site
+              <select name="site" defaultValue={f.site ?? ""} className={select}>
+                <option value="">All sites</option>
+                {pick.sites.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
               </select>
             </label>
-          ) : (
-            <span className="hidden xl:block" />
-          )}
-          <button className={cn(buttonClass.secondary, "h-10")}>Apply</button>
-        </form>
+            {type === "attendance" ? (
+              <label className="grid gap-1.5 text-xs text-ink">
+                Verification
+                <select name="verify" defaultValue={f.verify ?? ""} className={select}>
+                  <option value="">All methods</option>
+                  <option value="biometric">Face or fingerprint</option>
+                  <option value="weak">Card or password (weak)</option>
+                  <option value="location">Browser or app location</option>
+                  <option value="manual">Manager edits</option>
+                </select>
+              </label>
+            ) : (
+              <span className="hidden xl:block" />
+            )}
+            {type !== "labour" ? (
+              <label className="grid gap-1.5 text-xs text-ink">
+                Employee
+                <select name="employee" defaultValue={f.employee ?? ""} className={select}>
+                  <option value="">All employees</option>
+                  {pick.staff.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <span className="hidden xl:block" />
+            )}
+            <button className={cn(buttonClass.secondary, "h-10")}>Apply</button>
+          </form>
+        )}
       </Card>
 
       <Card className="overflow-hidden">
         {r.rows.length === 0 ? (
-          <EmptyState icon={<SearchX className="size-5" />} title="No results for these filters" detail="Try another pay period, site or employee." />
+          <EmptyState
+            icon={<SearchX className="size-5" />}
+            title="No results for these filters"
+            detail={type === "documents" ? "Try another status or category." : "Try another pay period, site or employee."}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs whitespace-nowrap">

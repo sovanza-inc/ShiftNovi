@@ -1,5 +1,5 @@
 import { desc } from "drizzle-orm";
-import { CalendarCheck, ChartNoAxesCombined, Clock3, ScanFace, ShieldCheck, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ChartNoAxesCombined, Clock3, FileText, ScanFace, ShieldCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Badge, buttonClass, Card, cn, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
@@ -10,7 +10,7 @@ import { frequencyLabel, reportHref } from "./shared";
 
 export const metadata = { title: "Reports" };
 
-const icons: Record<ReportType, LucideIcon> = { timesheet: Clock3, attendance: ScanFace, leave: CalendarCheck, labour: ChartNoAxesCombined };
+const icons: Record<ReportType, LucideIcon> = { timesheet: Clock3, attendance: ScanFace, leave: CalendarCheck, labour: ChartNoAxesCombined, documents: FileText };
 
 /** Figma P1: report library and saved / scheduled reports. */
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
