@@ -124,9 +124,10 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
           requesting={docParam === "request"}
           detail={docs.detail && docs.detail.employeeId === id ? docs.detail : null}
           adding={docParam === "new"}
+          bulk={docParam === "bulk"}
           isAdmin={isAdmin}
           today={today}
-          notice={sp.added ? "Document added." : sp.archived ? "Document archived." : undefined}
+          notice={sp.bulk ? "Documents uploaded." : sp.added ? "Document added." : sp.archived ? "Document archived." : undefined}
           rejecting={sp.reject === "1"}
           rejectError={sp.error === "reason"}
           forms={docs.forms}

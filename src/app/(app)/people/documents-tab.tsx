@@ -1,4 +1,4 @@
-import { Archive, CircleAlert, CircleCheck, ClipboardList, Clock, Download, FileImage, FileText, FileType, Inbox, Lock, MoreHorizontal, Plus } from "lucide-react";
+import { Archive, CircleAlert, CircleCheck, ClipboardList, Clock, Download, FileImage, FileText, FileType, Inbox, Lock, MoreHorizontal, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice } from "@/components/ui";
 import { daysUntil, type PersonRequest, type personDocuments, type loadDocument } from "@/lib/documents";
@@ -6,6 +6,7 @@ import { fmtSize, primaryStatus, REQUEST_STATUS } from "@/lib/documents/labels";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
 import type { FormRequestRow } from "@/lib/forms";
 import { AddDocumentForm } from "./add-document-form";
+import { BulkUploadForm } from "./bulk-upload-form";
 import { type FormsFilter, FormsSubTab } from "./forms-subtab";
 import { archiveDocument, uploadVersion, verifyDocument } from "./document-actions";
 import { cancelRequest, decideRequest, requestDocument } from "./document-request-actions";
@@ -36,6 +37,7 @@ export function DocumentsTab({
   requesting,
   detail,
   adding,
+  bulk,
   isAdmin,
   today,
   notice,
@@ -50,6 +52,7 @@ export function DocumentsTab({
   requesting: boolean;
   detail: Detail | null;
   adding: boolean;
+  bulk: boolean;
   isAdmin: boolean;
   today: string;
   notice?: string;
@@ -149,6 +152,9 @@ export function DocumentsTab({
             <Link href={`${base}?doc=request`} scroll={false} className={`${buttonClass.secondary} h-8 text-xs`}>
               <Inbox className="size-4" /> Request document
             </Link>
+            <Link href={`${base}?doc=bulk`} scroll={false} className={`${buttonClass.secondary} h-8 text-xs`}>
+              <Upload className="size-4" /> Bulk upload
+            </Link>
             <Link href={`${base}?doc=new`} scroll={false} className={`${buttonClass.primary} h-8 text-xs`}>
               <Plus className="size-4" /> Add document
             </Link>
@@ -212,6 +218,11 @@ export function DocumentsTab({
               <textarea name="instructions" rows={3} className={fieldClass} />
             </Field>
           </ActionForm>
+        </Drawer>
+      )}
+      {bulk && (
+        <Drawer title="Bulk upload" close={base} subtitle="Add several documents at once. Each file becomes its own document.">
+          <BulkUploadForm employeeId={employeeId} categories={data.categories} isAdmin={isAdmin} doneHref={`${base}?bulk=1`} />
         </Drawer>
       )}
       {adding && (

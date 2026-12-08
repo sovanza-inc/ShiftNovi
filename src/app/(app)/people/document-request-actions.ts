@@ -76,16 +76,14 @@ export async function decideRequest(requestId: string, decision: "accepted" | "r
         })
         .where(eq(documents.id, req.documentId));
     }
-    await tx
-      .insert(auditLog)
-      .values({
-        tenantId,
-        actorUserId: userId,
-        action: `document.request.${decision}`,
-        entity: "person",
-        entityId: req.employeeId,
-        meta: { document: req.name, requestId, reason: reason || undefined },
-      });
+    await tx.insert(auditLog).values({
+      tenantId,
+      actorUserId: userId,
+      action: `document.request.${decision}`,
+      entity: "person",
+      entityId: req.employeeId,
+      meta: { document: req.name, requestId, reason: reason || undefined },
+    });
     await notify(
       tx,
       tenantId,
