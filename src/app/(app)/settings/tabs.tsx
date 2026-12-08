@@ -6,6 +6,7 @@ const tabs = [
   { href: "/settings/users", label: "Users & roles", adminOnly: true },
   { href: "/settings/leave-types", label: "Leave types", adminOnly: true },
   { href: "/settings/documents", label: "Documents", adminOnly: true },
+  { href: "/settings/holidays", label: "Public holidays", adminOnly: true },
   { href: "/settings/payroll", label: "Payroll mapping", adminOnly: true },
   { href: "/settings/security", label: "Security", adminOnly: true },
   { href: "/privacy", label: "Privacy & location", adminOnly: true },

@@ -113,8 +113,8 @@ See "Project structure" in `README.md`. The essentials:
 |---|---|
 | `pnpm typecheck` · `pnpm lint` | Must be clean before committing |
 | `pnpm format` | Prettier. Run it twice; the second run should change nothing |
-| `pnpm test` | Unit tests (Vitest), 116 tests |
-| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk, report-attendance, form-export, pay-conditions. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
+| `pnpm test` | Unit tests (Vitest), 120 tests |
+| `pnpm e2e [suite]` | Puppeteer suites in `scripts/e2e`: timesheets, leave, employee, settings, reports, people, signup, documents, forms, access, payroll, doc-requests, doc-export, roster-docs, doc-bulk, report-attendance, form-export, pay-conditions, holidays. **They reseed the database before and after each suite.** Needs the dev server and tunnel running and Chrome installed. A full run takes 30–60 minutes |
 | `pnpm build` | Production build. Run it before committing larger changes |
 
 Conventions:
@@ -185,6 +185,6 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
 3. **Reports:** rejected scans (the database keeps no record of rejected terminal scans yet, so that needs a device-side log first). Documents, Late arrivals, Absences, Missing punches, Forms and Payroll readiness reports exist, with Excel/PDF export; the attendance and forms ones can be saved as schedules (migrations `0032`–`0033` extend the `report_type` enum), but nothing sends scheduled reports until the cron jobs run on the server.
 4. **Forms extras:** event-triggered forms (before/after shift, new site), assignment by shift/task/department, multi-step approvals, offline completion (needs the mobile app). Done: per-form export of submissions with answers (CSV/Excel/PDF from the template page, `/forms/export`) and the Forms report.
-5. **Pay rules engine:** the Pay Conditions screens and admin-entered data exist (see §8). Still to do: public holiday calendars by site, future-dated rate changes, retrospective-change flags on approved timesheets, and the award library, overtime/penalty rules and itemised calculation, which wait on the award data source.
+5. **Pay rules engine:** the Pay Conditions screens and admin-entered data exist (see §8). Public holiday calendars exist (Settings → Public holidays, `src/lib/holidays`, migrations `0035`–`0036`: admin-entered holidays, national or per state, and each site follows a state; nothing reads them yet). Still to do: future-dated rate changes, retrospective-change flags on approved timesheets, and the award library, overtime/penalty rules and itemised calculation, which wait on the award data source.
 
 The NFC module, native apps, live payroll sync, real payments, emails and SMS all depend on §7.

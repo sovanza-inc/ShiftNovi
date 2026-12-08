@@ -137,6 +137,8 @@ export const sites = pgTable("sites", {
   // Labour budget for one pay period, in hours.
   budgetHours: integer("budget_hours"),
   timezone: text("timezone").notNull().default("Australia/Sydney"),
+  // State or territory code (NSW, VIC, ...) that picks which public holidays apply here; empty means national only.
+  holidayRegion: text("holiday_region"),
   createdAt: createdAt(),
 });
 
@@ -861,6 +863,21 @@ export const documentRequirements = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("document_requirements_tenant_idx").on(t.tenantId)],
+);
+
+// Public holidays, entered by an admin. region is "national" or a state/territory code; a site gets the national ones
+// plus those of its own holidayRegion (lead spec D3 §6). Feeds the penalty rates once the award engine exists.
+export const publicHolidays = pgTable(
+  "public_holidays",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    date: date("date").notNull(),
+    name: text("name").notNull(),
+    region: text("region").notNull().default("national"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("public_holidays_uq").on(t.tenantId, t.date, t.region, t.name)],
 );
 
 // Forms module (lead spec D7 part B, §17). Templates are built centrally; each person gets one form_request per
