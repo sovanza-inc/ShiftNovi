@@ -102,7 +102,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
           [
             "Document issues",
             flagged.length,
-            flagged.length ? `shift${flagged.length === 1 ? "" : "s"} need attention${blockedShifts ? ` (${blockedShifts} blocking)` : ""}` : "all clear",
+            flagged.length ? `shift${flagged.length === 1 ? " needs" : "s need"} attention${blockedShifts ? ` (${blockedShifts} blocking)` : ""}` : "all clear",
             flagged.length ? (blockedShifts ? "text-danger" : "text-warning") : "text-navy",
           ],
         ].map(([label, value, foot, tone]) => (
