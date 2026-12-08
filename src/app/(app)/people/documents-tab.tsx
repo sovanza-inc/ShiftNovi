@@ -1,13 +1,14 @@
-import { Archive, CircleAlert, CircleCheck, ClipboardList, Clock, Download, FileImage, FileText, FileType, Lock, MoreHorizontal, Plus } from "lucide-react";
+import { Archive, CircleAlert, CircleCheck, ClipboardList, Clock, Download, FileImage, FileText, FileType, Inbox, Lock, MoreHorizontal, Plus } from "lucide-react";
 import Link from "next/link";
 import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice } from "@/components/ui";
-import { daysUntil, type personDocuments, type loadDocument } from "@/lib/documents";
-import { fmtSize, primaryStatus } from "@/lib/documents/labels";
+import { daysUntil, type PersonRequest, type personDocuments, type loadDocument } from "@/lib/documents";
+import { fmtSize, primaryStatus, REQUEST_STATUS } from "@/lib/documents/labels";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
 import type { FormRequestRow } from "@/lib/forms";
 import { AddDocumentForm } from "./add-document-form";
 import { type FormsFilter, FormsSubTab } from "./forms-subtab";
 import { archiveDocument, uploadVersion, verifyDocument } from "./document-actions";
+import { cancelRequest, decideRequest, requestDocument } from "./document-request-actions";
 import { Section } from "./profile-shell";
 
 type Data = Awaited<ReturnType<typeof personDocuments>>;
@@ -31,6 +32,8 @@ function SummaryCard({ icon, label, value, tone }: { icon: React.ReactNode; labe
 export function DocumentsTab({
   employeeId,
   data,
+  requests,
+  requesting,
   detail,
   adding,
   isAdmin,
@@ -43,6 +46,8 @@ export function DocumentsTab({
 }: {
   employeeId: string;
   data: Data;
+  requests: PersonRequest[];
+  requesting: boolean;
   detail: Detail | null;
   adding: boolean;
   isAdmin: boolean;
@@ -89,12 +94,65 @@ export function DocumentsTab({
         <SummaryCard icon={<CircleAlert className="size-4" />} label="Expired" value={data.counts.expired} tone="bg-danger-soft text-danger" />
       </div>
 
+      {requests.length > 0 && (
+        <Section title="Document requests">
+          <ul className="-mx-5 -my-2">
+            {requests.map((q) => (
+              <li key={q.id} className="border-b border-line-soft px-5 py-3 last:border-0">
+                <div className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-semibold text-ink">{q.name}</span>
+                    <span className="block truncate text-[11px] text-subtle">
+                      {[q.category, q.dueDate ? `Due ${day(q.dueDate)}` : null, q.status === "rejected" && q.rejectReason ? `Rejected: ${q.rejectReason}` : null].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  <Badge tone={REQUEST_STATUS[q.status][1]}>{REQUEST_STATUS[q.status][0]}</Badge>
+                  {q.status === "uploaded" && q.documentId && (
+                    <Link href={`${base}?doc=${q.documentId}`} scroll={false} className={buttonClass.link}>
+                      Open
+                    </Link>
+                  )}
+                  {q.status !== "uploaded" && (
+                    <form action={cancelRequest.bind(null, q.id)}>
+                      <button className={buttonClass.link}>Cancel</button>
+                    </form>
+                  )}
+                </div>
+                {q.status === "uploaded" && (
+                  <div className="mt-2 flex flex-wrap items-start gap-2">
+                    <form action={decideRequest.bind(null, q.id, "accepted")}>
+                      <button className={buttonClass.primary}>
+                        <CircleCheck className="size-4" /> Accept
+                      </button>
+                    </form>
+                    <details className="min-w-0">
+                      <summary className={`${buttonClass.secondary} cursor-pointer list-none`}>Reject</summary>
+                      <form action={decideRequest.bind(null, q.id, "rejected")} className="mt-2 flex items-end gap-2">
+                        <Field label="Reason for rejecting">
+                          <input name="reason" required minLength={3} className={fieldClass} />
+                        </Field>
+                        <button className={buttonClass.danger}>Reject</button>
+                      </form>
+                    </details>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       <Section
         title="Documents"
         aside={
-          <Link href={`${base}?doc=new`} scroll={false} className={`${buttonClass.primary} h-8 text-xs`}>
-            <Plus className="size-4" /> Add document
-          </Link>
+          <span className="flex gap-2">
+            <Link href={`${base}?doc=request`} scroll={false} className={`${buttonClass.secondary} h-8 text-xs`}>
+              <Inbox className="size-4" /> Request document
+            </Link>
+            <Link href={`${base}?doc=new`} scroll={false} className={`${buttonClass.primary} h-8 text-xs`}>
+              <Plus className="size-4" /> Add document
+            </Link>
+          </span>
         }
       >
         {data.items.length === 0 ? (
@@ -132,6 +190,30 @@ export function DocumentsTab({
         )}
       </Section>
 
+      {requesting && (
+        <Drawer title="Request document" close={base} subtitle="The person is notified and uploads it from My documents.">
+          <ActionForm action={requestDocument.bind(null, employeeId)} submit="Send request">
+            <Field label="What do you need?">
+              <input name="name" placeholder="e.g. Updated First Aid certificate" className={fieldClass} />
+            </Field>
+            <Field label="Category">
+              <select name="categoryId" className={fieldClass} defaultValue={data.categories[0]?.id}>
+                {data.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Due date (optional)">
+              <input name="dueDate" type="date" className={fieldClass} />
+            </Field>
+            <Field label="Instructions (optional)">
+              <textarea name="instructions" rows={3} className={fieldClass} />
+            </Field>
+          </ActionForm>
+        </Drawer>
+      )}
       {adding && (
         <Drawer title="Add document" close={base}>
           <AddDocumentForm employeeId={employeeId} categories={data.categories} isAdmin={isAdmin} cancelHref={base} />

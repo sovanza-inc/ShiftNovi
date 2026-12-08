@@ -1,8 +1,8 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { documentCategories, documents, documentVersions, users } from "@/db/schema";
-import { DEFAULT_CATEGORIES, expiryStatus } from "./rules";
+import { documentCategories, documentRequests, documents, documentVersions, files, users } from "@/db/schema";
+import { checkUpload, DEFAULT_CATEGORIES, expiryStatus } from "./rules";
 
 export * from "./rules";
 
@@ -80,4 +80,25 @@ export async function loadDocument(tx: Tx, id: string, viewer: Viewer) {
 
 export async function categoryUsage(tx: Tx) {
   return tx.select({ categoryId: documents.categoryId, n: count() }).from(documents).groupBy(documents.categoryId);
+}
+
+/** Open and recent document requests for one person (newest first), with the category name. */
+export async function personRequests(tx: Tx, employeeId: string, opts: { includeClosed?: boolean } = {}) {
+  const rows = await tx
+    .select({ r: documentRequests, category: documentCategories.name })
+    .from(documentRequests)
+    .innerJoin(documentCategories, eq(documentCategories.id, documentRequests.categoryId))
+    .where(opts.includeClosed ? eq(documentRequests.employeeId, employeeId) : and(eq(documentRequests.employeeId, employeeId), inArray(documentRequests.status, ["requested", "uploaded", "rejected"])))
+    .orderBy(desc(documentRequests.createdAt));
+  return rows.map((x) => ({ ...x.r, category: x.category }));
+}
+export type PersonRequest = Awaited<ReturnType<typeof personRequests>>[number];
+
+/** Store an uploaded document file after checking its type and content. */
+export async function storeDocumentFile(tx: Tx, tenantId: string, userId: string, file: File) {
+  const buf = Buffer.from(await file.arrayBuffer());
+  const ok = checkUpload(file.name, file.size, new Uint8Array(buf.subarray(0, 16)));
+  if ("error" in ok) return ok;
+  const [row] = await tx.insert(files).values({ tenantId, kind: "document", mime: ok.mime, size: file.size, data: buf, createdBy: userId }).returning({ id: files.id });
+  return { fileId: row.id, mime: ok.mime, filename: file.name.slice(0, 200), size: file.size };
 }

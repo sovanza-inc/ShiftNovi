@@ -3,11 +3,12 @@ import { ActionForm, Badge, buttonClass, Card, EmptyState, Field, fieldClass, No
 import { withTenant } from "@/db";
 import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
-import { personDocuments } from "@/lib/documents";
+import { personDocuments, personRequests } from "@/lib/documents";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
 import { myEmployee } from "@/lib/people/employee";
-import { actionBadges, EXPIRY } from "@/lib/documents/labels";
-import { acknowledgeDocument, signDocument } from "./actions";
+import { actionBadges, EXPIRY, REQUEST_STATUS } from "@/lib/documents/labels";
+import { ACCEPT, MAX_DOCUMENT_MB } from "@/lib/documents/rules";
+import { acknowledgeDocument, signDocument, uploadRequested } from "./actions";
 
 export const metadata = { title: "My documents" };
 
@@ -18,16 +19,49 @@ export default async function MyDocumentsPage() {
   const data = await withTenant(active.tenantId, async (tx) => {
     const me = await myEmployee(tx, user.id);
     if (!me) return null;
-    return { me, docs: await personDocuments(tx, active.tenantId, me.e.id, { role: "employee", employeeId: me.e.id }, today) };
+    return { me, docs: await personDocuments(tx, active.tenantId, me.e.id, { role: "employee", employeeId: me.e.id }, today), requests: await personRequests(tx, me.e.id) };
   });
   if (!data) return <NotLinked />;
-  const { me, docs } = data;
+  const { me, docs, requests } = data;
+  const asked = requests.filter((q) => q.status === "requested" || q.status === "rejected");
   const todo = docs.items.filter((d) => (d.needsSignature && !d.signedAt) || (d.needsAck && !d.acknowledgedAt));
 
   return (
     <>
-      <PageHeader title="My documents" meta={todo.length ? `${todo.length} need${todo.length === 1 ? "s" : ""} your attention` : "Contracts, licences and certificates shared with you"} />
-      {docs.items.length === 0 ? (
+      <PageHeader
+        title="My documents"
+        meta={todo.length + asked.length ? `${todo.length + asked.length} need${todo.length + asked.length === 1 ? "s" : ""} your attention` : "Contracts, licences and certificates shared with you"}
+      />
+      {requests.length > 0 && (
+        <div className="mb-4 grid gap-4">
+          {requests.map((q) => (
+            <Card key={q.id} className="p-5">
+              <div className="flex flex-wrap items-start gap-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-ink">{q.name}</span>
+                  <span className="text-xs text-subtle">
+                    Requested · {q.category}
+                    {q.dueDate && ` · Due ${fmtLongDate(new Date(`${q.dueDate}T12:00:00Z`))}`}
+                  </span>
+                  {q.instructions && <span className="mt-1 block text-xs text-ink">{q.instructions}</span>}
+                  {q.status === "rejected" && q.rejectReason && <span className="mt-1 block text-xs text-danger">Rejected: {q.rejectReason}</span>}
+                </span>
+                <Badge tone={REQUEST_STATUS[q.status][1]}>{REQUEST_STATUS[q.status][0]}</Badge>
+              </div>
+              {(q.status === "requested" || q.status === "rejected") && (
+                <div className="mt-4 border-t border-line-soft pt-4">
+                  <ActionForm action={uploadRequested.bind(null, q.id)} submit="Upload">
+                    <Field label="File" help={`PDF, JPG, PNG, HEIC, DOCX or XLSX, up to ${MAX_DOCUMENT_MB} MB.`}>
+                      <input name="file" type="file" accept={ACCEPT} className="text-xs" />
+                    </Field>
+                  </ActionForm>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+      {docs.items.length === 0 && requests.length === 0 ? (
         <Card>
           <EmptyState icon={<FileText className="size-5" />} title="No documents shared with you" detail="Your manager will share contracts, policies and certificates here." />
         </Card>

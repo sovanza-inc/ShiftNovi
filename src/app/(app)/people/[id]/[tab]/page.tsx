@@ -7,7 +7,7 @@ import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
 import { fmtAgo, fmtDayMonth } from "@/lib/format";
 import { planOf } from "@/lib/nav";
-import { loadDocument, personDocuments } from "@/lib/documents";
+import { loadDocument, personDocuments, personRequests } from "@/lib/documents";
 import { listRequests, syncRequests } from "@/lib/forms";
 import { loadAccess } from "@/lib/mobile";
 import { loadPayroll } from "@/lib/payroll";
@@ -51,6 +51,7 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
           return {
             forms: formsOn ? { rows: await listRequests(tx, today, { employeeId: id }), filter: (sp.f === "completed" || sp.f === "pending" ? sp.f : "all") as FormsFilter } : null,
             data: await personDocuments(tx, active.tenantId, id, viewer, today),
+            requests: await personRequests(tx, id),
             detail: docParam && /^[0-9a-f-]{36}$/.test(docParam) ? await loadDocument(tx, docParam, viewer) : null,
           };
         })
@@ -119,6 +120,8 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
         <DocumentsTab
           employeeId={id}
           data={docs.data}
+          requests={docs.requests}
+          requesting={docParam === "request"}
           detail={docs.detail && docs.detail.employeeId === id ? docs.detail : null}
           adding={docParam === "new"}
           isAdmin={isAdmin}

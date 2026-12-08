@@ -42,3 +42,12 @@ export function primaryStatus(d: { status: ExpiryStatus; verification: string; n
   if (d.needsAck) return ["Acknowledged", "success"];
   return ["Current", "success"];
 }
+
+/** Document request progress (D7 "Document requests with a status flow"). */
+export const REQUEST_STATUS: Record<string, [string, Tone]> = {
+  requested: ["Requested", "warning"],
+  uploaded: ["Uploaded, to review", "info"],
+  accepted: ["Accepted", "success"],
+  rejected: ["Rejected, re-upload needed", "danger"],
+  cancelled: ["Cancelled", "neutral"],
+};

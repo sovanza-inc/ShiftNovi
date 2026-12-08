@@ -804,6 +804,36 @@ export const documentVersions = pgTable(
   (t) => [uniqueIndex("document_versions_uq").on(t.documentId, t.version)],
 );
 
+// Document requests (D7): an admin or manager asks a person to upload a document; the person uploads it, then the
+// request is accepted or rejected. The uploaded file becomes a normal document (documentId).
+export const documentRequestStatusEnum = pgEnum("document_request_status", ["requested", "uploaded", "accepted", "rejected", "cancelled"]);
+
+export const documentRequests = pgTable(
+  "document_requests",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => documentCategories.id),
+    name: text("name").notNull(),
+    instructions: text("instructions"),
+    dueDate: date("due_date"),
+    status: documentRequestStatusEnum("status").notNull().default("requested"),
+    documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+    rejectReason: text("reject_reason"),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("document_requests_employee_idx").on(t.tenantId, t.employeeId, t.status)],
+);
+
 // Forms module (lead spec D7 part B, §17). Templates are built centrally; each person gets one form_request per
 // occurrence (one-time, recurring, or on demand), which carries their answers and the review outcome.
 export type FormFieldType =
