@@ -446,7 +446,7 @@ export const notificationPrefs = pgTable(
   (t) => [uniqueIndex("notification_prefs_uq").on(t.tenantId, t.userId)],
 );
 
-export const reportTypeEnum = pgEnum("report_type", ["timesheet", "attendance", "leave", "labour"]);
+export const reportTypeEnum = pgEnum("report_type", ["timesheet", "attendance", "leave", "labour", "late", "absent", "missing", "forms"]);
 
 // P3: a saved report with optional email schedule. Deliveries run as the owner, so they only include what the owner can see.
 export const reportSchedules = pgTable("report_schedules", {

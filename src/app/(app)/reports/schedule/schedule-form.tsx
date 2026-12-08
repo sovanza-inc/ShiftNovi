@@ -7,7 +7,16 @@ import { buttonClass, Card, fieldClass, FormMessage } from "@/components/ui";
 import { saveSchedule, type ScheduleState } from "../actions";
 import { frequencyLabel } from "../shared";
 
-const titles: Record<string, string> = { timesheet: "Timesheet", attendance: "Attendance", leave: "Leave", labour: "Labour cost" };
+const titles: Record<string, string> = {
+  timesheet: "Timesheet",
+  attendance: "Attendance",
+  leave: "Leave",
+  labour: "Labour cost",
+  late: "Late arrivals",
+  absent: "Absences",
+  missing: "Missing punches",
+  forms: "Forms",
+};
 
 export type ScheduleInitial = { id?: string; name: string; type: string; site: string; verify: string; frequency: string; sendAt: string; recipients: string };
 

@@ -17,7 +17,7 @@ export async function saveSchedule(_prev: ScheduleState, form: FormData): Promis
     .object({
       id: z.string().uuid().optional().or(z.literal("")),
       name: z.string().trim().min(3, "Give the report a name.").max(80),
-      type: z.enum(["timesheet", "attendance", "leave", "labour"]),
+      type: z.enum(["timesheet", "attendance", "leave", "labour", "late", "absent", "missing", "forms"]),
       site: z.string().uuid().optional().or(z.literal("")),
       verify: z.string().max(20).optional(),
       frequency: z.string().regex(/^(none|weekly:[1-7]|fortnightly:1)$/),

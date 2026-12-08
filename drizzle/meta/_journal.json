@@ -225,6 +225,13 @@
       "when": 1796737599536,
       "tag": "0031_document_requirements_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796749517163,
+      "tag": "0032_report_types_attendance",
+      "breakpoints": true
     }
   ]
 }

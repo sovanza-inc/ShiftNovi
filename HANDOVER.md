@@ -183,7 +183,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 
 1. **Clone the repo** (`git clone https://github.com/sovanza-inc/ShiftNovi.git`, branch `feature/foundation`) and get the secrets privately (§2).
 2. **Expenses, Tasks, Messaging**, then Production, Mileage and Visitors.
-3. **Reports:** rejected scans, forms and payroll (Documents, Late arrivals, Absences and Missing punches reports and Excel/PDF export already exist; the three attendance ones aren't schedulable yet).
+3. **Reports:** payroll, and rejected scans (the database keeps no record of rejected terminal scans yet, so that needs a device-side log first). Documents, Late arrivals, Absences, Missing punches and Forms reports exist, with Excel/PDF export; the attendance and forms ones can be saved as schedules (migration `0032` extends the `report_type` enum), but nothing sends scheduled reports until the cron jobs run on the server.
 4. **Forms extras.**
 5. **Groundwork for the pay rules engine** (Pay Conditions screens, admin-entered rules, public holidays) until the award data source is confirmed.
 

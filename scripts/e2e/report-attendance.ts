@@ -16,19 +16,20 @@ async function main() {
 
   await go(asad, "/reports");
   let t = await text(asad);
-  expect(t.includes("Late arrivals") && t.includes("Absences") && t.includes("Missing punches"), "Reports page lists the three new reports");
+  expect(t.includes("Late arrivals") && t.includes("Absences") && t.includes("Missing punches") && t.includes("Forms"), "Reports page lists the new reports");
 
   for (const [type, title, col] of [
     ["late", "Late arrivals report", "Minutes late"],
     ["absent", "Absences report", "Shift"],
     ["missing", "Missing punches report", "Issue"],
+    ["forms", "Forms report", "Reviewed by"],
   ] as const) {
     await go(asad, `/reports/${type}`);
     t = await text(asad);
     expect(t.includes(title), `${title} opens`);
     expect(t.includes("PDF") && t.includes("Excel") && t.includes("Export CSV"), `${title} has export buttons`);
     expect(t.includes("Pay period") && t.includes("Site"), `${title} has period and site filters`);
-    expect(!t.includes("Schedule report"), `${title} isn't offered for scheduling`);
+    expect(t.includes("Schedule report"), `${title} can be scheduled`);
     // The empty state replaces the table when there are no rows, so only check column names when there are rows.
     expect(t.includes("No results for these filters") || t.includes(col), `${title} shows rows or the empty state`);
     const csv = await status(asad, `/reports/${type}/export`);
@@ -36,6 +37,9 @@ async function main() {
     const x = await status(asad, `/reports/${type}/export?format=xlsx`);
     expect(x.status === 200, `${title} Excel export downloads`);
   }
+  await go(asad, "/reports/schedule?type=late");
+  t = await text(asad);
+  expect(t.includes("Schedule report") && t.includes("Late arrivals"), "Schedule form opens for the Late arrivals report");
   await shot(asad, "missing");
 
   const sarah = await session(browser, "sarah.nguyen@acmecleaning.com.au");

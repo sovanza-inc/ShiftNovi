@@ -1,16 +1,17 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 import { sequential, type Tx } from "@/db";
-import { devices, documentCategories, documents, employees, leaveRequests, leaveTypes, punches, shifts, sites, tenants, users } from "@/db/schema";
+import { devices, documentCategories, documents, employees, formRequests, formTemplates, leaveRequests, leaveTypes, punches, shifts, sites, tenants, users } from "@/db/schema";
 import { fmtDay, fmtTime, verifyLabel } from "@/lib/format";
 import { periodTimesheets } from "@/lib/timesheets";
 import { payPeriodAt } from "@/lib/attendance/workforce";
 import { DEFAULT_TZ, addDays, ymdIn } from "@/lib/dates";
 import { canView, expiryStatus } from "@/lib/documents";
+import { STATUS_LABEL, formStatus } from "@/lib/forms/rules";
 import { EXPIRY, VERIFY } from "@/lib/documents/labels";
 import { EARLY_WINDOW_MIN, LATE_GRACE_MIN, absences, lateArrivals, type ShiftRef } from "./shift-attendance";
 
-export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing";
+export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing" | "forms";
 export const REPORTS: Record<ReportType, { title: string; description: string }> = {
   timesheet: { title: "Timesheet", description: "Hours per employee, overtime and approval status for a pay period." },
   attendance: { title: "Attendance", description: "Each day's clock-in and clock-out with source and verification method." },
@@ -19,10 +20,11 @@ export const REPORTS: Record<ReportType, { title: string; description: string }>
   documents: { title: "Documents", description: "Every person's documents with expiry, verification, signature and acknowledgement status." },
   late: { title: "Late arrivals", description: "Rostered shifts clocked into more than 5 minutes after the start." },
   absent: { title: "Absences", description: "Rostered shifts that ended with no clock-in and no approved leave." },
+  forms: { title: "Forms", description: "Assigned and submitted forms in a pay period with due date, status and reviewer." },
   missing: { title: "Missing punches", description: "Days with a clock-in but no clock-out, or a clock-out with no clock-in." },
 };
 /** Reports that can be emailed on a schedule. */
-export const SCHEDULABLE: ReportType[] = ["timesheet", "attendance", "leave", "labour"];
+export const SCHEDULABLE: ReportType[] = ["timesheet", "attendance", "leave", "labour", "late", "absent", "missing", "forms"];
 export const isReportType = (t: string): t is ReportType => t in REPORTS;
 
 export type ReportFilters = { period?: string; site?: string; employee?: string; verify?: string; docStatus?: string; category?: string };
@@ -241,6 +243,64 @@ export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: R
       rows: out.map(({ shift }) => ({ date: fmtDay(ymdIn(shift.startsAt, DEFAULT_TZ)), ...label(shift.employeeId), site: siteName.get(shift.siteId) ?? "—", shift: when(shift) })),
       totals: { date: "Total", shift: `${out.length}` },
       note: "Only published shifts that have finished. Days covered by approved leave are left out.",
+    };
+  }
+
+  if (type === "forms") {
+    const today = ymdIn(new Date());
+    const list = await tx
+      .select({
+        name: formTemplates.name,
+        first: employees.firstName,
+        last: employees.lastName,
+        siteId: employees.siteId,
+        occurrence: formRequests.occurrence,
+        dueDate: formRequests.dueDate,
+        status: formRequests.status,
+        review: formRequests.review,
+        submittedAt: formRequests.submittedAt,
+        reviewedBy: users.name,
+      })
+      .from(formRequests)
+      .innerJoin(formTemplates, eq(formTemplates.id, formRequests.templateId))
+      .innerJoin(employees, eq(employees.id, formRequests.employeeId))
+      .leftJoin(users, eq(users.id, formRequests.reviewedBy))
+      .where(
+        and(
+          gte(formRequests.occurrence, ts.period.startYmd),
+          lte(formRequests.occurrence, addDays(ts.period.startYmd, ts.period.days - 1)),
+          siteId ? eq(employees.siteId, siteId) : undefined,
+          employeeId ? eq(formRequests.employeeId, employeeId) : undefined,
+        ),
+      )
+      .orderBy(asc(formRequests.occurrence), asc(formTemplates.name));
+    const siteName = new Map(ts.sites.map((x) => [x.id, x.name]));
+    const out = list.map((l) => ({ l, status: formStatus(l, today) }));
+    const overdue = out.filter((o) => o.status === "overdue").length;
+    return {
+      ...base,
+      columns: [
+        { key: "form", label: "Form" },
+        { key: "employee", label: "Employee" },
+        { key: "site", label: "Site" },
+        { key: "date", label: "Date" },
+        { key: "due", label: "Due" },
+        { key: "status", label: "Status" },
+        { key: "submitted", label: "Submitted" },
+        { key: "reviewedBy", label: "Reviewed by" },
+      ],
+      rows: out.map(({ l, status }) => ({
+        form: l.name,
+        employee: `${l.first} ${l.last}`,
+        site: l.siteId ? (siteName.get(l.siteId) ?? "—") : "—",
+        date: fmtDay(l.occurrence),
+        due: l.dueDate ? fmtDay(l.dueDate) : "—",
+        status: STATUS_LABEL[status],
+        submitted: l.submittedAt ? fmtDay(ymdIn(l.submittedAt, DEFAULT_TZ)) : "—",
+        reviewedBy: l.reviewedBy ?? "—",
+      })),
+      totals: { form: "Total", status: overdue ? `${overdue} overdue` : "" },
+      note: "Forms are listed by the date they were assigned for. Status combines submission and review.",
     };
   }
 
