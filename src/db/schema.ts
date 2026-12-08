@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { ClockPolicy, MobileDefaults } from "@/lib/mobile/rules";
+import type { PayConditions } from "@/lib/people/pay";
 import { boolean, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const citext = customType<{ data: string }>({ dataType: () => "citext" });
@@ -177,6 +178,8 @@ export const employees = pgTable(
     payrollExcluded: boolean("payroll_excluded").notNull().default(false),
     // Ordinary hourly rate in AUD, used for labour cost estimates (payroll holds the real pay calc).
     hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }),
+    // Pay Conditions tab: award and classification, rate type, ordinary hours, allowances and pay details (admin-entered).
+    payConditions: jsonb("pay_conditions").$type<PayConditions>(),
     photoUrl: text("photo_url"),
     // EW10: kept up to date by the employee.
     address: text("address"),

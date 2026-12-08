@@ -1,0 +1,1 @@
+ALTER TABLE "employees" ADD COLUMN "pay_conditions" jsonb;

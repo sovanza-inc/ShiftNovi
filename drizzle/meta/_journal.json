@@ -239,6 +239,13 @@
       "when": 1796749629300,
       "tag": "0033_report_type_payroll",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796758295642,
+      "tag": "0034_pay_conditions",
+      "breakpoints": true
     }
   ]
 }

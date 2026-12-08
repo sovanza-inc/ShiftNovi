@@ -20,6 +20,7 @@ import { PayrollTab } from "../../payroll-tab";
 import { DocumentsTab } from "../../documents-tab";
 import type { FormsFilter } from "../../forms-subtab";
 import { EmploymentForm } from "../../employment-form";
+import { PAY_FIELD_LABELS, PAY_STATUS, payChecks, withDefaults } from "@/lib/people/pay";
 import { PayForm } from "../../pay-form";
 import { PersonalForm } from "../../personal-form";
 import { ProfileShell, Section } from "../../profile-shell";
@@ -157,6 +158,7 @@ const fieldLabel: Record<string, string> = {
   tags: "Tags",
   systemAccessDate: "System access date",
   hourlyRate: "Base hourly rate",
+  ...PAY_FIELD_LABELS,
   regularAvailability: "Regular availability",
   shiftPreferences: "Shift preferences",
 };
@@ -349,15 +351,30 @@ function AvailabilityTab({ p, today }: { p: PersonProfile; today: string }) {
 }
 
 function PayTab({ p, isAdmin, today }: { p: PersonProfile; isAdmin: boolean; today: string }) {
+  const conditions = withDefaults(p.person.payConditions);
+  const { status, checks } = payChecks({ hourlyRate: p.person.hourlyRate ? Number(p.person.hourlyRate) : null, employmentType: p.person.employmentType, conditions });
+  const tone = { validated: "success", warning: "warning", action_required: "danger", pending_review: "info" } as const;
   return (
     <div className="grid gap-5">
-      <PayForm id={p.person.id} hourlyRate={p.person.hourlyRate} employmentType={p.person.employmentType} canEdit={isAdmin} today={today} />
-      <Section title="Award, overtime and penalty rules">
+      <PayForm id={p.person.id} hourlyRate={p.person.hourlyRate} employmentType={p.person.employmentType} conditions={conditions} canEdit={isAdmin} today={today} />
+      <Section title="Advanced rules: overtime, penalties and breaks">
         <EmptyState
           icon={<Wallet className="size-5" />}
-          title="The award pay engine is the next major build"
-          detail="Award and classification, multiple pay rates, ordinary-hours patterns, allowances, penalty rates and pay history need an agreed source of Australian award rules. Until then, timesheets use this base rate and the workspace's timesheet rules (Settings → Timesheet rules)."
+          title="Waiting on the award pay engine"
+          detail="Overtime tiers, Saturday, Sunday and public holiday penalties, shift loadings, split shifts, break penalties and rest rules need an agreed source of Australian award rules. Until then, timesheets use the base rate and the workspace's timesheet rules (Settings → Timesheet rules)."
         />
+      </Section>
+      <Section title="Compliance and validation" aside={<Badge tone={tone[status]}>{PAY_STATUS[status]}</Badge>}>
+        <ul className="grid gap-2 text-xs">
+          {checks.length === 0 && <li className="text-subtle">No issues found in the details entered.</li>}
+          {checks.map((c, i) => (
+            <li key={i} className={c.level === "action" ? "text-danger" : c.level === "warning" ? "text-warning" : "text-subtle"}>
+              {c.level === "action" ? "Action needed: " : c.level === "warning" ? "Check: " : ""}
+              {c.text}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-[11px] text-subtle">This checks the details entered. It is not a guarantee of compliance with any award.</p>
       </Section>
       <HistorySection p={p} actions={["person.pay"]} title="Pay conditions history" />
     </div>

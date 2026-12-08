@@ -11,6 +11,7 @@ import { saveImage } from "@/lib/files";
 import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
 import { personIdTaken } from "@/lib/people";
+import { flattenConditions, parseConditions, withDefaults } from "@/lib/people/pay";
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GENDERS, isPersonType, managerError, personIdError, RELATIONSHIPS, tabsFor, toE164, type ProfileTab } from "@/lib/people/rules";
 
 export type PersonFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: string };
@@ -313,17 +314,22 @@ export async function savePayroll(_prev: PersonFormState, form: FormData): Promi
   return { ok: "Payroll details saved." };
 }
 
-/** Pay Conditions (first part): base hourly rate until the award engine is built. */
+/** Pay Conditions: base hourly rate plus the admin-entered conditions (award, rate type, hours, allowances, pay details). */
 export async function savePay(_prev: PersonFormState, form: FormData): Promise<PersonFormState> {
   const { user, active } = await requireRole("admin");
   const id = str(form, "id");
   const rate = Number(str(form, "hourlyRate"));
   if (!Number.isFinite(rate) || rate < 0 || rate > 1000) return { error: "Check the highlighted fields.", fieldErrors: { hourlyRate: "Enter an hourly rate in AUD." } };
+  const { value: conditions, errors } = parseConditions((k) => str(form, k), Number(str(form, "allowanceRows")) || 0);
+  if (Object.keys(errors).length) return { error: "Check the highlighted fields.", fieldErrors: errors };
   const next = await withTenant(active.tenantId, async (tx) => {
     const [before] = await tx.select().from(employees).where(eq(employees.id, id));
-    const values = { hourlyRate: rate.toFixed(2) };
+    const values = { hourlyRate: rate.toFixed(2), payConditions: conditions };
     await tx.update(employees).set(values).where(eq(employees.id, id));
-    await audit(tx, active.tenantId, user.id, id, "person.pay", before as Record<string, unknown>, values, str(form, "effectiveDate") || today());
+    // History reads one line per field, so the conditions are flattened for the change record.
+    const was = { hourlyRate: before?.hourlyRate ?? null, ...flattenConditions(withDefaults(before?.payConditions)) };
+    const now = { hourlyRate: values.hourlyRate, ...flattenConditions(conditions) };
+    await audit(tx, active.tenantId, user.id, id, "person.pay", was, now, str(form, "effectiveDate") || today());
     return nextTab(tx, active.tenantId, id, "pay");
   });
   revalidatePath("/people", "layout");
