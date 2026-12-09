@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { ClockPolicy, MobileDefaults } from "@/lib/mobile/rules";
+import type { MessagingPolicy } from "@/lib/chat/rules";
 import type { MileageSettings } from "@/lib/mileage/rules";
 import type { ChecklistItem } from "@/lib/tasks/rules";
 import type { PayConditions } from "@/lib/people/pay";
@@ -53,6 +54,8 @@ export const tenants = pgTable("tenants", {
   payrollMappings: jsonb("payroll_mappings").$type<Record<string, string>>().notNull().default({}),
   // Mileage module settings: reimbursement rate, evidence rule, long-trip alert. Null = defaults.
   mileageSettings: jsonb("mileage_settings").$type<MileageSettings>(),
+  // Messaging policy: what staff may send. Null = defaults.
+  messagingPolicy: jsonb("messaging_policy").$type<MessagingPolicy>(),
   // Mobile Apps module: organisation-wide clock-in policy and default mobile modules (lib/mobile/rules.ts).
   mobileDefaults: jsonb("mobile_defaults").$type<Partial<MobileDefaults>>().notNull().default({}),
   setupGuide: jsonb("setup_guide").$type<{ skipped?: string[]; dismissed?: boolean }>().notNull().default({}),
@@ -968,6 +971,57 @@ export const mileageAttachments = pgTable("mileage_attachments", {
   name: text("name").notNull(),
   createdAt: createdAt(),
 });
+
+// Messaging: announcements (read-only, to everyone or a team), direct messages and one conversation per team. A direct or
+// team conversation has a stable key so the same people always share one thread.
+export const conversationKindEnum = pgEnum("conversation_kind", ["announcement", "direct", "team"]);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: conversationKindEnum("kind").notNull(),
+    title: text("title"),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+    convKey: text("conv_key"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("conversations_key_uq").on(t.tenantId, t.convKey)],
+);
+
+export const conversationMembers = pgTable(
+  "conversation_members",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    lastReadAt: timestamp("last_read_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("conversation_members_uq").on(t.conversationId, t.userId), index("conversation_members_user_idx").on(t.tenantId, t.userId)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    senderUserId: uuid("sender_user_id").references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
 
 // Tasks: work a manager allocates to a person, with instructions, a due date and a checklist. The person ticks items,
 // attaches photos and a note, and submits; a manager completes it or sends it back with a reason.

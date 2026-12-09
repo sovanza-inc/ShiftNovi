@@ -12,6 +12,7 @@ import {
   Cpu,
   ClipboardCheck,
   FileText,
+  MessageSquare,
   House,
   Link2,
   MapPin,
@@ -53,6 +54,7 @@ const icons: Record<string, LucideIcon> = {
   shield: ShieldCheck,
   file: FileText,
   tasks: ClipboardCheck,
+  message: MessageSquare,
 };
 
 export type SidebarProps = {
