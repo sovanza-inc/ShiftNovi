@@ -10,6 +10,7 @@ import {
   CircleHelp,
   Clock3,
   Cpu,
+  ClipboardCheck,
   FileText,
   House,
   Link2,
@@ -51,6 +52,7 @@ const icons: Record<string, LucideIcon> = {
   monitor: Monitor,
   shield: ShieldCheck,
   file: FileText,
+  tasks: ClipboardCheck,
 };
 
 export type SidebarProps = {

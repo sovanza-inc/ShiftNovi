@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { ClockPolicy, MobileDefaults } from "@/lib/mobile/rules";
 import type { MileageSettings } from "@/lib/mileage/rules";
+import type { ChecklistItem } from "@/lib/tasks/rules";
 import type { PayConditions } from "@/lib/people/pay";
 import { boolean, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
@@ -961,6 +962,50 @@ export const mileageAttachments = pgTable("mileage_attachments", {
   tripId: uuid("trip_id")
     .notNull()
     .references(() => mileageTrips.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => files.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
+// Tasks: work a manager allocates to a person, with instructions, a due date and a checklist. The person ticks items,
+// attaches photos and a note, and submits; a manager completes it or sends it back with a reason.
+export const taskStatusEnum = pgEnum("task_status", ["assigned", "in_progress", "submitted", "approved", "returned", "cancelled"]);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    assignedBy: uuid("assigned_by").references(() => users.id, { onDelete: "set null" }),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    dueDate: date("due_date"),
+    checklist: jsonb("checklist").$type<ChecklistItem[]>().notNull().default([]),
+    status: taskStatusEnum("status").notNull().default("assigned"),
+    // What the person wrote when submitting, and the manager's reason when sending back or cancelling.
+    completionNote: text("completion_note"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("tasks_employee_idx").on(t.tenantId, t.employeeId, t.status), index("tasks_due_idx").on(t.tenantId, t.dueDate)],
+);
+
+export const taskAttachments = pgTable("task_attachments", {
+  id: id(),
+  tenantId: tenantId(),
+  taskId: uuid("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
   fileId: uuid("file_id")
     .notNull()
     .references(() => files.id, { onDelete: "restrict" }),
