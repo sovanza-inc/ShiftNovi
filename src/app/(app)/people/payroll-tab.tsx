@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Field, fieldClass, Notice, Table, Td, Th, THead, Tr, type Tone } from "@/components/ui";
 import type { employees } from "@/db/schema";
 import { dollars } from "@/lib/expenses/rules";
+import { kmText } from "@/lib/mileage/rules";
 import { fmtDateTime } from "@/lib/format";
 import { MAPPING_STATUS, type MappingStatus, type PersonPayroll } from "@/lib/payroll";
 import { savePayroll } from "./actions";
@@ -161,7 +162,21 @@ export function PayrollTab({ person, data, isAdmin, editing, notice }: { person:
       ) : (
         <ModuleSummary title="Expenses" icon={Receipt} period={data.period.label} module="Expenses" />
       )}
-      <ModuleSummary title="Mileage" icon={Car} period={data.period.label} module="Mileage" />
+      {data.mileage ? (
+        <CollapsibleSection title="Mileage">
+          <div className="flex items-center gap-3 text-xs">
+            <Car className="size-5 text-subtle" strokeWidth={1.5} />
+            <span className="flex-1 text-subtle">
+              Pay period {data.period.label}: {data.mileage.count} approved trip{data.mileage.count === 1 ? "" : "s"}, {kmText(data.mileage.tenthKm)}, {dollars(data.mileage.cents)} to reimburse.
+            </span>
+            <Link href={`/mileage?person=${person.id}&period=${data.period.startYmd}`} className={buttonClass.secondary}>
+              View Mileage
+            </Link>
+          </div>
+        </CollapsibleSection>
+      ) : (
+        <ModuleSummary title="Mileage" icon={Car} period={data.period.label} module="Mileage" />
+      )}
 
       <CollapsibleSection title="Payroll History">
         <EmptyState

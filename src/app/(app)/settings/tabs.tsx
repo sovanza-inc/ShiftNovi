@@ -8,6 +8,7 @@ const tabs = [
   { href: "/settings/documents", label: "Documents", adminOnly: true },
   { href: "/settings/holidays", label: "Public holidays", adminOnly: true },
   { href: "/settings/expenses", label: "Expenses", adminOnly: true },
+  { href: "/settings/mileage", label: "Mileage", adminOnly: true },
   { href: "/settings/payroll", label: "Payroll mapping", adminOnly: true },
   { href: "/settings/security", label: "Security", adminOnly: true },
   { href: "/privacy", label: "Privacy & location", adminOnly: true },

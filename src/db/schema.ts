@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { ClockPolicy, MobileDefaults } from "@/lib/mobile/rules";
+import type { MileageSettings } from "@/lib/mileage/rules";
 import type { PayConditions } from "@/lib/people/pay";
 import { boolean, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
@@ -49,6 +50,8 @@ export const tenants = pgTable("tenants", {
   // Dashboard Set Up Guide (G1–G5): steps the admin skipped, and whether the guide was dismissed.
   // Company-wide default payroll mappings (pay category key → payroll software category). Leave types use their payroll code.
   payrollMappings: jsonb("payroll_mappings").$type<Record<string, string>>().notNull().default({}),
+  // Mileage module settings: reimbursement rate, evidence rule, long-trip alert. Null = defaults.
+  mileageSettings: jsonb("mileage_settings").$type<MileageSettings>(),
   // Mobile Apps module: organisation-wide clock-in policy and default mobile modules (lib/mobile/rules.ts).
   mobileDefaults: jsonb("mobile_defaults").$type<Partial<MobileDefaults>>().notNull().default({}),
   setupGuide: jsonb("setup_guide").$type<{ skipped?: string[]; dismissed?: boolean }>().notNull().default({}),
@@ -911,6 +914,53 @@ export const expenseAttachments = pgTable("expense_attachments", {
   claimId: uuid("claim_id")
     .notNull()
     .references(() => expenseClaims.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => files.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
+// Mileage: trips a person drove for work, with odometer evidence, approved or rejected by a manager. Distances are in
+// tenths of a km and money in cents; rateCents is the cents-per-km rate in force when the trip was submitted.
+export const mileageStatusEnum = pgEnum("mileage_status", ["submitted", "approved", "rejected", "correction_requested", "withdrawn"]);
+export const vehicleTypeEnum = pgEnum("vehicle_type", ["personal", "company"]);
+
+export const mileageTrips = pgTable(
+  "mileage_trips",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    tripDate: date("trip_date").notNull(),
+    fromPlace: text("from_place").notNull(),
+    toPlace: text("to_place").notNull(),
+    purpose: text("purpose").notNull(),
+    vehicleType: vehicleTypeEnum("vehicle_type").notNull().default("personal"),
+    registration: text("registration"),
+    tenthKm: integer("tenth_km").notNull(),
+    odoStart: integer("odo_start"),
+    odoEnd: integer("odo_end"),
+    rateCents: numeric("rate_cents", { precision: 8, scale: 2 }).notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    status: mileageStatusEnum("status").notNull().default("submitted"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mileage_trips_employee_idx").on(t.tenantId, t.employeeId, t.tripDate), index("mileage_trips_status_idx").on(t.tenantId, t.status)],
+);
+
+export const mileageAttachments = pgTable("mileage_attachments", {
+  id: id(),
+  tenantId: tenantId(),
+  tripId: uuid("trip_id")
+    .notNull()
+    .references(() => mileageTrips.id, { onDelete: "cascade" }),
   fileId: uuid("file_id")
     .notNull()
     .references(() => files.id, { onDelete: "restrict" }),

@@ -28,7 +28,7 @@ const MODULES: Module[] = [
   { key: "payroll", group: "Workforce", href: "/payroll", label: "Payroll", icon: "receipt", built: false, role: "admin", optional: true },
   { key: "production", group: "Workforce", href: "/production", label: "Production", icon: "chart", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
   { key: "expenses", group: "Workforce", href: "/expenses", label: "Expenses", icon: "receipt", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
-  { key: "mileage", group: "Workforce", href: "/mileage", label: "Mileage", icon: "map-pin", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "mileage", group: "Workforce", href: "/mileage", label: "Mileage", icon: "map-pin", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "sites", group: "Operations", href: "/sites", label: "Sites", icon: "map-pin", built: true, role: "admin", optional: true },
   { key: "devices", group: "Operations", href: "/devices", label: "Devices", icon: "monitor", plans: ["zkteco"], built: true, role: "admin", optional: true },
   { key: "mobile-apps", group: "Operations", href: "/mobile-apps", label: "Mobile Apps", icon: "scan", plans: ["mobile", "zkteco"], built: true, role: "admin", optional: true },
@@ -90,6 +90,7 @@ const employee: NavGroup[] = [
       { key: "my-documents", href: "/me/documents", label: "My documents", icon: "file" },
       { key: "forms", href: "/me/forms", label: "My forms", icon: "file" },
       { key: "expenses", href: "/me/expenses", label: "My expenses", icon: "receipt" },
+      { key: "mileage", href: "/me/mileage", label: "My mileage", icon: "map-pin" },
       { key: "profile", href: "/me/profile", label: "Profile & privacy", icon: "user" },
       { key: "help", href: "/me/help", label: "Help assistant", icon: "sparkles" },
     ],
@@ -97,7 +98,7 @@ const employee: NavGroup[] = [
 ];
 
 /** Staff (/me) sidebar. Links to modules outside the workspace's plan are left out (e.g. My forms on the NFC plan). */
-export const employeeNav = (plan: PlanCode): NavGroup[] => employee.map((g) => ({ ...g, items: g.items.filter((i) => (i.key !== "forms" || planHas(plan, "forms")) && (i.key !== "expenses" || planHas(plan, "expenses"))) }));
+export const employeeNav = (plan: PlanCode): NavGroup[] => employee.map((g) => ({ ...g, items: g.items.filter((i) => (i.key !== "forms" || planHas(plan, "forms")) && (i.key !== "expenses" || planHas(plan, "expenses")) && (i.key !== "mileage" || planHas(plan, "mileage"))) }));
 
 export const platformNav: NavGroup[] = [
   {

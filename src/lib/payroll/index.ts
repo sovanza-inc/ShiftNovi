@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, like, lte } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { auditLog, employees, expenseClaims, leaveTypes, tenants, users } from "@/db/schema";
+import { auditLog, employees, expenseClaims, leaveTypes, mileageTrips, tenants, users } from "@/db/schema";
 import { payPeriodAt } from "@/lib/attendance/workforce";
 import { addDays } from "@/lib/dates";
 import { planHas, planOf } from "@/lib/nav";
@@ -50,6 +50,20 @@ export async function loadPayroll(tx: Tx, tenantId: string, person: typeof emplo
           ),
         )
     : null;
+  // Approved mileage trips for the same period. Only personal-vehicle trips carry a reimbursement.
+  const trips = planHas(planOf(t.plan), "mileage")
+    ? await tx
+        .select({ tenthKm: mileageTrips.tenthKm, cents: mileageTrips.amountCents })
+        .from(mileageTrips)
+        .where(
+          and(
+            eq(mileageTrips.employeeId, person.id),
+            eq(mileageTrips.status, "approved"),
+            gte(mileageTrips.tripDate, period.startYmd),
+            lte(mileageTrips.tripDate, addDays(period.startYmd, t.days - 1)),
+          ),
+        )
+    : null;
   return {
     provider: payrollProvider(),
     employeeMapped: Boolean(person.payrollExternalId),
@@ -57,6 +71,7 @@ export async function loadPayroll(tx: Tx, tenantId: string, person: typeof emplo
     blocked: exportBlocked(rows),
     period,
     expenses: claims ? { count: claims.length, cents: claims.reduce((n, c) => n + c.cents, 0) } : null,
+    mileage: trips ? { count: trips.length, tenthKm: trips.reduce((n, x) => n + x.tenthKm, 0), cents: trips.reduce((n, x) => n + x.cents, 0) } : null,
     history,
   };
 }
