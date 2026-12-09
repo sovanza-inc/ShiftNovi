@@ -972,6 +972,65 @@ export const mileageAttachments = pgTable("mileage_attachments", {
   createdAt: createdAt(),
 });
 
+// Production: what a business counts as output (an activity with a unit and an optional rate per unit) and the records
+// people submit against it. Quantities are in hundredths, rates in cents per unit (two decimals), amounts in cents;
+// the rate in force when a record is submitted is kept on the record.
+export const productionStatusEnum = pgEnum("production_status", ["submitted", "approved", "rejected", "withdrawn"]);
+
+export const productionActivities = pgTable(
+  "production_activities",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    rateCents: numeric("rate_cents", { precision: 10, scale: 2 }),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("production_activities_name_uq").on(t.tenantId, t.name)],
+);
+
+export const productionRecords = pgTable(
+  "production_records",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => productionActivities.id, { onDelete: "restrict" }),
+    workDate: date("work_date").notNull(),
+    quantityHundredths: integer("quantity_hundredths").notNull(),
+    jobRef: text("job_ref"),
+    note: text("note"),
+    rateCents: numeric("rate_cents", { precision: 10, scale: 2 }),
+    amountCents: integer("amount_cents").notNull().default(0),
+    status: productionStatusEnum("status").notNull().default("submitted"),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("production_records_employee_idx").on(t.tenantId, t.employeeId, t.workDate), index("production_records_status_idx").on(t.tenantId, t.status)],
+);
+
+export const productionAttachments = pgTable("production_attachments", {
+  id: id(),
+  tenantId: tenantId(),
+  recordId: uuid("record_id")
+    .notNull()
+    .references(() => productionRecords.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => files.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
 // Messaging: announcements (read-only, to everyone or a team), direct messages and one conversation per team. A direct or
 // team conversation has a stable key so the same people always share one thread.
 export const conversationKindEnum = pgEnum("conversation_kind", ["announcement", "direct", "team"]);

@@ -26,7 +26,7 @@ const MODULES: Module[] = [
   { key: "timesheets", group: "Workforce", href: "/timesheets", label: "Timesheets", icon: "clock", count: "exceptions", built: true, role: "manager", optional: true },
   { key: "leave", group: "Workforce", href: "/leave", label: "Leave", icon: "calendar-check", count: "leave", built: true, role: "manager", optional: true },
   { key: "payroll", group: "Workforce", href: "/payroll", label: "Payroll", icon: "receipt", built: false, role: "admin", optional: true },
-  { key: "production", group: "Workforce", href: "/production", label: "Production", icon: "chart", plans: ["mobile", "zkteco"], built: false, role: "manager", optional: true },
+  { key: "production", group: "Workforce", href: "/production", label: "Production", icon: "factory", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "expenses", group: "Workforce", href: "/expenses", label: "Expenses", icon: "receipt", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "mileage", group: "Workforce", href: "/mileage", label: "Mileage", icon: "map-pin", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "sites", group: "Operations", href: "/sites", label: "Sites", icon: "map-pin", built: true, role: "admin", optional: true },
@@ -91,6 +91,7 @@ const employee: NavGroup[] = [
       { key: "forms", href: "/me/forms", label: "My forms", icon: "file" },
       { key: "expenses", href: "/me/expenses", label: "My expenses", icon: "receipt" },
       { key: "mileage", href: "/me/mileage", label: "My mileage", icon: "map-pin" },
+      { key: "production", href: "/me/production", label: "My production", icon: "factory" },
       { key: "tasks", href: "/me/tasks", label: "My tasks", icon: "tasks" },
       { key: "messaging", href: "/me/messages", label: "Messages", icon: "message" },
       { key: "profile", href: "/me/profile", label: "Profile & privacy", icon: "user" },
@@ -100,7 +101,7 @@ const employee: NavGroup[] = [
 ];
 
 /** Staff (/me) sidebar. Links to modules outside the workspace's plan are left out (e.g. My forms on the NFC plan). */
-export const employeeNav = (plan: PlanCode): NavGroup[] => employee.map((g) => ({ ...g, items: g.items.filter((i) => (i.key !== "forms" || planHas(plan, "forms")) && (i.key !== "expenses" || planHas(plan, "expenses")) && (i.key !== "mileage" || planHas(plan, "mileage")) && (i.key !== "tasks" || planHas(plan, "tasks")) && (i.key !== "messaging" || planHas(plan, "messaging"))) }));
+export const employeeNav = (plan: PlanCode): NavGroup[] => employee.map((g) => ({ ...g, items: g.items.filter((i) => (i.key !== "forms" || planHas(plan, "forms")) && (i.key !== "expenses" || planHas(plan, "expenses")) && (i.key !== "mileage" || planHas(plan, "mileage")) && (i.key !== "tasks" || planHas(plan, "tasks")) && (i.key !== "production" || planHas(plan, "production")) && (i.key !== "messaging" || planHas(plan, "messaging"))) }));
 
 export const platformNav: NavGroup[] = [
   {

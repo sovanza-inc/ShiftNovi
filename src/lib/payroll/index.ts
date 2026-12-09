@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, desc, eq, gte, like, lte } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { auditLog, employees, expenseClaims, leaveTypes, mileageTrips, tenants, users } from "@/db/schema";
+import { auditLog, employees, expenseClaims, leaveTypes, mileageTrips, productionActivities, productionRecords, tenants, users } from "@/db/schema";
+import { summariseApproved } from "@/lib/production/rules";
 import { payPeriodAt } from "@/lib/attendance/workforce";
 import { addDays } from "@/lib/dates";
 import { planHas, planOf } from "@/lib/nav";
@@ -64,6 +65,21 @@ export async function loadPayroll(tx: Tx, tenantId: string, person: typeof emplo
           ),
         )
     : null;
+  // Approved production for the same period, kept separate by unit so different measurements are never added together.
+  const output = planHas(planOf(t.plan), "production")
+    ? await tx
+        .select({ unit: productionActivities.unit, hundredths: productionRecords.quantityHundredths, amountCents: productionRecords.amountCents })
+        .from(productionRecords)
+        .innerJoin(productionActivities, eq(productionActivities.id, productionRecords.activityId))
+        .where(
+          and(
+            eq(productionRecords.employeeId, person.id),
+            eq(productionRecords.status, "approved"),
+            gte(productionRecords.workDate, period.startYmd),
+            lte(productionRecords.workDate, addDays(period.startYmd, t.days - 1)),
+          ),
+        )
+    : null;
   return {
     provider: payrollProvider(),
     employeeMapped: Boolean(person.payrollExternalId),
@@ -71,6 +87,7 @@ export async function loadPayroll(tx: Tx, tenantId: string, person: typeof emplo
     blocked: exportBlocked(rows),
     period,
     expenses: claims ? { count: claims.length, cents: claims.reduce((n, c) => n + c.cents, 0) } : null,
+    production: output ? summariseApproved(output.map((o) => ({ ...o, status: "approved" as const }))) : null,
     mileage: trips ? { count: trips.length, tenthKm: trips.reduce((n, x) => n + x.tenthKm, 0), cents: trips.reduce((n, x) => n + x.cents, 0) } : null,
     history,
   };

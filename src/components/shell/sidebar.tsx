@@ -11,6 +11,7 @@ import {
   Clock3,
   Cpu,
   ClipboardCheck,
+  Factory,
   FileText,
   MessageSquare,
   House,
@@ -55,6 +56,7 @@ const icons: Record<string, LucideIcon> = {
   file: FileText,
   tasks: ClipboardCheck,
   message: MessageSquare,
+  factory: Factory,
 };
 
 export type SidebarProps = {

@@ -4,6 +4,7 @@ import { ActionForm, Badge, buttonClass, DefinitionList, Drawer, EmptyState, Fie
 import type { employees } from "@/db/schema";
 import { dollars } from "@/lib/expenses/rules";
 import { kmText } from "@/lib/mileage/rules";
+import { qtyText } from "@/lib/production/rules";
 import { fmtDateTime } from "@/lib/format";
 import { MAPPING_STATUS, type MappingStatus, type PersonPayroll } from "@/lib/payroll";
 import { savePayroll } from "./actions";
@@ -146,7 +147,28 @@ export function PayrollTab({ person, data, isAdmin, editing, notice }: { person:
         )}
       </CollapsibleSection>
 
-      <ModuleSummary title="Production Earnings" icon={Factory} period={data.period.label} module="Production" />
+      {data.production ? (
+        <CollapsibleSection title="Production Earnings">
+          <div className="flex items-start gap-3 text-xs">
+            <Factory className="size-5 text-subtle" strokeWidth={1.5} />
+            <span className="flex-1 text-subtle">
+              {data.production.records === 0 ? (
+                <>Pay period {data.period.label}: no approved production.</>
+              ) : (
+                <>
+                  Pay period {data.period.label}: {data.production.records} approved record{data.production.records === 1 ? "" : "s"}, {dollars(data.production.cents)} earned.
+                  <span className="mt-1 block">{data.production.units.map((u) => `${qtyText(u.hundredths)} ${u.unit}`).join(" · ")}</span>
+                </>
+              )}
+            </span>
+            <Link href={`/production?person=${person.id}&period=${data.period.startYmd}`} className={buttonClass.secondary}>
+              View Production
+            </Link>
+          </div>
+        </CollapsibleSection>
+      ) : (
+        <ModuleSummary title="Production Earnings" icon={Factory} period={data.period.label} module="Production" />
+      )}
       {data.expenses ? (
         <CollapsibleSection title="Expenses">
           <div className="flex items-center gap-3 text-xs">

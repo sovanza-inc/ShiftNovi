@@ -4,7 +4,7 @@
 import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 
-const ALL = ["timesheets", "leave", "employee", "settings", "reports", "people", "signup", "documents", "doc-requests", "doc-export", "doc-bulk", "report-attendance", "form-export", "pay-conditions", "holidays", "expenses", "mileage", "tasks", "messaging", "roster-docs", "forms", "access", "payroll"];
+const ALL = ["timesheets", "leave", "employee", "settings", "reports", "people", "signup", "documents", "doc-requests", "doc-export", "doc-bulk", "report-attendance", "form-export", "pay-conditions", "holidays", "expenses", "mileage", "tasks", "messaging", "production", "roster-docs", "forms", "access", "payroll"];
 const only = process.argv.slice(2).filter((a) => ALL.includes(a));
 const out = process.env.E2E_SHOTS ?? "shots";
 mkdirSync(out, { recursive: true });
