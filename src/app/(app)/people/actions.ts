@@ -12,6 +12,8 @@ import { requireRole } from "@/lib/auth/session";
 import { ymdIn } from "@/lib/dates";
 import { personIdTaken } from "@/lib/people";
 import { flattenConditions, parseConditions, withDefaults } from "@/lib/people/pay";
+import { recordRateChange, validateEffective } from "@/lib/people/rates-db";
+import { notify } from "@/lib/notifications";
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GENDERS, isPersonType, managerError, personIdError, RELATIONSHIPS, tabsFor, toE164, type ProfileTab } from "@/lib/people/rules";
 
 export type PersonFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: string };
@@ -321,15 +323,23 @@ export async function savePay(_prev: PersonFormState, form: FormData): Promise<P
   const rate = Number(str(form, "hourlyRate"));
   if (!Number.isFinite(rate) || rate < 0 || rate > 1000) return { error: "Check the highlighted fields.", fieldErrors: { hourlyRate: "Enter an hourly rate in AUD." } };
   const { value: conditions, errors } = parseConditions((k) => str(form, k), Number(str(form, "allowanceRows")) || 0);
+  const effective = str(form, "effectiveDate") || today();
+  const effectiveError = validateEffective(effective, today());
+  if (effectiveError) errors.effectiveDate = effectiveError;
   if (Object.keys(errors).length) return { error: "Check the highlighted fields.", fieldErrors: errors };
   const next = await withTenant(active.tenantId, async (tx) => {
     const [before] = await tx.select().from(employees).where(eq(employees.id, id));
-    const values = { hourlyRate: rate.toFixed(2), payConditions: conditions };
+    // The base rate is effective-dated: it takes effect on its date, earlier rates are kept, and a change dated in the
+    // past flags the approved or exported pay it touches. Everything else on the form applies immediately.
+    const values = { payConditions: conditions };
     await tx.update(employees).set(values).where(eq(employees.id, id));
+    const change = await recordRateChange(tx, { tenantId: active.tenantId, userId: user.id, employeeId: id, effective, rate, today: today() });
+    if (change.approved.length || change.exported.length)
+      await notify(tx, active.tenantId, { roles: ["admin"] }, { kind: "approval", title: "A pay rate change affects approved or exported pay", detail: `${before?.firstName ?? "A person"}'s rate changed from ${effective}. Review it in Payroll.`, href: "/payroll", exceptUserId: user.id });
     // History reads one line per field, so the conditions are flattened for the change record.
     const was = { hourlyRate: before?.hourlyRate ?? null, ...flattenConditions(withDefaults(before?.payConditions)) };
-    const now = { hourlyRate: values.hourlyRate, ...flattenConditions(conditions) };
-    await audit(tx, active.tenantId, user.id, id, "person.pay", was, now, str(form, "effectiveDate") || today());
+    const now = { hourlyRate: rate.toFixed(2), ...flattenConditions(conditions) };
+    await audit(tx, active.tenantId, user.id, id, "person.pay", was, now, effective);
     return nextTab(tx, active.tenantId, id, "pay");
   });
   revalidatePath("/people", "layout");

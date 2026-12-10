@@ -6,7 +6,8 @@ import { dollars } from "@/lib/expenses/rules";
 import { fmtDateTime } from "@/lib/format";
 import { canMarkPaid, canVoid, EXPORT_STATE, exportState, listExports, loadPayrollRun } from "@/lib/payroll/run";
 import { periodOptions } from "@/lib/reports";
-import { exportPayroll, markPaid, voidPayrollExport } from "./actions";
+import { listOpenAdjustments } from "@/lib/people/rates-db";
+import { exportPayroll, markPaid, resolvePayChange, voidPayrollExport } from "./actions";
 
 export const metadata = { title: "Payroll" };
 
@@ -19,7 +20,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const periodParam = typeof sp.period === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.period) ? sp.period : undefined;
   const d = await withTenant(active.tenantId, async (tx) => {
     const run = await loadPayrollRun(tx, active.tenantId, periodParam);
-    return { run, periods: await periodOptions(tx, active.tenantId), exports: await listExports(tx) };
+    return { run, periods: await periodOptions(tx, active.tenantId), exports: await listExports(tx), flags: await listOpenAdjustments(tx) };
   });
   const { run } = d;
   const t = run.prep.totals;
@@ -31,6 +32,26 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       <PageHeader title="Payroll" meta="Approved hours, expenses, mileage and production, ready to hand to your payroll software." />
       {typeof sp.exported === "string" && <Notice>Export created. Download it from the history below.</Notice>}
       {error && <p className="mb-4 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-[13px] text-danger">{error}</p>}
+      {d.flags.length > 0 && (
+        <Card className="mb-5 overflow-hidden border-warning/40">
+          <CardHeader title="Pay changes needing review" />
+          <p className="border-t border-line-soft px-4 py-2 text-[11px] text-subtle">A pay rate was changed from a past date, so these approved or exported periods may be wrong. Recalculate or adjust them, then record what you did.</p>
+          <ul>
+            {d.flags.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-3 border-t border-line-soft px-4 py-2.5 text-[13px]">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium text-ink">{f.person}</span> <span className="text-xs text-subtle">pay period from {f.periodStart}: {f.kind === "exported" ? "already exported" : "timesheet already approved"}</span>
+                  <span className="block text-[11px] text-subtle">{f.reason}</span>
+                </span>
+                <form action={resolvePayChange.bind(null, f.id)} className="flex items-center gap-2">
+                  <input name="note" placeholder="What was done" maxLength={300} className="h-8 w-56 rounded-md border border-line bg-white px-2 text-xs" />
+                  <button className={buttonClass.row}>Mark reviewed</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card className="mb-5 p-4">
         <form className="flex flex-wrap items-end gap-3" method="get">
           <label className="grid gap-1 text-xs text-subtle">

@@ -2,7 +2,8 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { auditLog, employees, expenseClaims, leaveRequests, mileageTrips, payrollExports, productionRecords } from "@/db/schema";
-import { addDays } from "@/lib/dates";
+import { addDays, ymdIn } from "@/lib/dates";
+import { applyDueRates } from "@/lib/people/rates-db";
 import { periodTimesheets } from "@/lib/timesheets";
 import { companyMappings, exportReadiness, payCategories } from "./index";
 import { type PayrollPerson, payrollCsv, preparePayroll } from "./run-rules";
@@ -20,6 +21,7 @@ const key = <T extends { employeeId: string }>(rows: T[], f: (r: T) => number) =
  * export of the period only), and approved expenses, mileage and production that haven't gone out in an earlier export.
  */
 export async function loadPayrollRun(tx: Tx, tenantId: string, periodStart?: string) {
+  await applyDueRates(tx, ymdIn(new Date()));
   const ts = await periodTimesheets(tx, tenantId, { period: periodStart });
   const from = ts.period.startYmd;
   const to = addDays(from, ts.period.days - 1);

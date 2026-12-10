@@ -886,6 +886,45 @@ export const expenseCategories = pgTable(
   (t) => [uniqueIndex("expense_categories_uq").on(t.tenantId, t.name)],
 );
 
+// Effective-dated base pay rates. employees.hourly_rate holds the rate in force today (brought up to date from here);
+// these rows keep every change, including future-dated ones, so history is never overwritten.
+export const payRateChanges = pgTable(
+  "pay_rate_changes",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    effectiveFrom: date("effective_from").notNull(),
+    hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("pay_rate_changes_uq").on(t.employeeId, t.effectiveFrom)],
+);
+
+// A rate change dated in the past that touches pay already approved or exported: someone has to review it.
+export const payAdjustments = pgTable(
+  "pay_adjustments",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    periodStart: date("period_start").notNull(),
+    // approved_timesheet | exported
+    kind: text("kind").notNull(),
+    reason: text("reason").notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolutionNote: text("resolution_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("pay_adjustments_uq").on(t.employeeId, t.periodStart, t.kind, t.reason)],
+);
+
 // Payroll exports: each run of Payroll -> Export for a pay period. Approved expenses, mileage and production that went out
 // carry the export's id, so nothing is exported (or paid) twice. No provider is connected, so the CSV is for manual import.
 export const payrollExports = pgTable(

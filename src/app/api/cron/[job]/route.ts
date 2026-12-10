@@ -1,9 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { asSystem } from "@/db";
+import { runApplyPayRates } from "@/lib/jobs/apply-pay-rates";
 import { runDocumentReminders } from "@/lib/jobs/document-reminders";
 import { runPurgeLocations } from "@/lib/jobs/purge-locations";
 
-const JOBS = { "document-reminders": runDocumentReminders, "purge-locations": runPurgeLocations } as const;
+const JOBS = { "document-reminders": runDocumentReminders, "purge-locations": runPurgeLocations, "apply-pay-rates": runApplyPayRates } as const;
 
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -13,7 +14,7 @@ const same = (a: string, b: string) => {
 
 /**
  * Daily maintenance jobs for a host that calls URLs instead of running scripts (Vercel Cron, a hosted scheduler).
- * `GET /api/cron/document-reminders` or `/api/cron/purge-locations` with `Authorization: Bearer <CRON_SECRET>`.
+ * `GET /api/cron/document-reminders`, `/api/cron/purge-locations` or `/api/cron/apply-pay-rates` with `Authorization: Bearer <CRON_SECRET>`.
  * With no CRON_SECRET set the jobs are switched off, so a missing setting never leaves them open.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ job: string }> }) {

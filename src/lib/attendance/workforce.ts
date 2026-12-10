@@ -5,6 +5,7 @@ import { sequential, type Tx, withTenant } from "@/db";
 import { devices, employees, leaveRequests, punches, shifts, sites, tenants } from "@/db/schema";
 import { deviceHealth } from "@/lib/attendance/devices";
 import { DEFAULT_TZ, addDays, ymdIn, zonedToUtc } from "@/lib/dates";
+import { applyDueRates } from "@/lib/people/rates-db";
 import { fmtDayMonth } from "@/lib/format";
 
 const DAY = 86400_000;
@@ -82,6 +83,7 @@ export type Insight = { icon: "chart" | "shield" | "clock"; title: string; detai
 /** Everything the manager dashboard shows, computed from punches, shifts and site budgets. */
 export async function workforceOverview(tx: Tx, tenantId: string, opts: { siteId?: string; now?: Date } = {}) {
   const now = opts.now ?? new Date();
+  await applyDueRates(tx, ymdIn(now, DEFAULT_TZ));
   const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, tenantId));
   const tz = DEFAULT_TZ;
   const period = payPeriodAt(tenant.payPeriodStart, tenant.payPeriodDays, now, tz);

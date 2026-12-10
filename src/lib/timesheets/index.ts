@@ -7,6 +7,7 @@ import { timesheetRules } from "@/lib/settings";
 import { calcTimesheet, type TimesheetCalc } from "@/lib/timesheets/calc";
 import { type PayPeriod, payPeriodAt } from "@/lib/attendance/workforce";
 import { DEFAULT_TZ, addDays, ymdIn, zonedToUtc } from "@/lib/dates";
+import { applyDueRates } from "@/lib/people/rates-db";
 
 export type TimesheetStatus = "locked" | "approved" | "exceptions" | "needs_review" | "in_progress";
 
@@ -67,6 +68,7 @@ function countable<T extends { createdAt: Date }>(rows: T[], lockedAt: Date | nu
 /** T2: every employee with rostered or worked time in the pay period. */
 export async function periodTimesheets(tx: Tx, tenantId: string, opts: { period?: string; siteId?: string; now?: Date } = {}) {
   const now = opts.now ?? new Date();
+  await applyDueRates(tx, ymdIn(now));
   const { tenant, period, ended, prev, next } = await resolvePeriod(tx, tenantId, opts.period, now);
   const rules = timesheetRules(tenant.timesheetRules);
   const [siteRows, staff, punchRows, shiftRows, approvals, [lock]] = await sequential([

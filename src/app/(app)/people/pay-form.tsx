@@ -84,10 +84,10 @@ export function PayForm({
                 {opts(RATE_TYPES)}
               </select>
             </LabeledField>
-            <LabeledField label="Base hourly rate (AUD)" required error={fe.hourlyRate} help="Timesheets and labour cost use this rate.">
+            <LabeledField label="Base hourly rate (AUD)" required error={fe.hourlyRate} help="Takes effect on the effective date; earlier rates are kept in the rate history.">
               <input name="hourlyRate" type="number" min={0} step="0.01" defaultValue={hourlyRate ?? ""} disabled={dis} className={fieldClass} />
             </LabeledField>
-            <LabeledField label="Effective date">
+            <LabeledField label="Effective date" error={fe.effectiveDate} help="Today or later schedules the rate. A past date is a retrospective change and flags approved or exported pay for review.">
               <input name="effectiveDate" type="date" defaultValue={today} disabled={dis} className={fieldClass} />
             </LabeledField>
             <LabeledField label="Annual salary (AUD)" error={fe.salary} help="Used when the rate type is Salary.">

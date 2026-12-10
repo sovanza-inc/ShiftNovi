@@ -21,6 +21,7 @@ import { DocumentsTab } from "../../documents-tab";
 import type { FormsFilter } from "../../forms-subtab";
 import { EmploymentForm } from "../../employment-form";
 import { PAY_FIELD_LABELS, PAY_STATUS, payChecks, withDefaults } from "@/lib/people/pay";
+import { applyDueRates, BASELINE_DATE, describeChanges, listRateChanges, type RateChange } from "@/lib/people/rates-db";
 import { PayForm } from "../../pay-form";
 import { PersonalForm } from "../../personal-form";
 import { ProfileShell, Section } from "../../profile-shell";
@@ -33,12 +34,16 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
   const { id, tab } = await params;
   const sp = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id) || !PROFILE_TABS.some((t) => t.key === tab)) notFound();
-  const p = await withTenant(active.tenantId, (tx) => loadPerson(tx, active.tenantId, id));
+  const today = ymdIn(new Date());
+  const [p, rates] = await withTenant(active.tenantId, async (tx) => {
+    // A scheduled rate takes effect on its day: bring current rates up to date before showing them.
+    await applyDueRates(tx, today);
+    return [await loadPerson(tx, active.tenantId, id), tab === "pay" ? await listRateChanges(tx, id) : []] as const;
+  });
   if (!p) notFound();
   // A tab that doesn't apply to this person type (e.g. Payroll for a student) falls back to Personal.
   if (!p.tabs.some((t) => t.key === tab)) redirect(`/people/${id}/personal`);
   const e = p.person;
-  const today = ymdIn(new Date());
   const isAdmin = active.role === "admin";
   const payroll = tab === "payroll" ? await withTenant(active.tenantId, (tx) => loadPayroll(tx, active.tenantId, e)) : null;
   const access = tab === "access" ? await withTenant(active.tenantId, (tx) => loadAccess(tx, active.tenantId, e)) : null;
@@ -113,7 +118,7 @@ export default async function PersonTabPage({ params, searchParams }: PageProps<
           <HistorySection p={p} actions={["person.create", "person.employment"]} title="Employment history" />
         </>
       )}
-      {tab === "pay" && <PayTab p={p} isAdmin={isAdmin} today={today} />}
+      {tab === "pay" && <PayTab p={p} isAdmin={isAdmin} today={today} rates={rates} />}
       {tab === "availability" && <AvailabilityTab p={p} today={today} />}
       {access && <AccessTab person={e} access={access} pins={p.pins} plan={planOf(p.tenant.planCode)} isAdmin={isAdmin} />}
       {payroll && <PayrollTab person={e} data={payroll} isAdmin={isAdmin} editing={sp.map === "1"} notice={sp.mapped ? "Payroll mapping saved." : undefined} />}
@@ -350,13 +355,28 @@ function AvailabilityTab({ p, today }: { p: PersonProfile; today: string }) {
   );
 }
 
-function PayTab({ p, isAdmin, today }: { p: PersonProfile; isAdmin: boolean; today: string }) {
+function PayTab({ p, isAdmin, today, rates }: { p: PersonProfile; isAdmin: boolean; today: string; rates: RateChange[] }) {
   const conditions = withDefaults(p.person.payConditions);
   const { status, checks } = payChecks({ hourlyRate: p.person.hourlyRate ? Number(p.person.hourlyRate) : null, employmentType: p.person.employmentType, conditions });
   const tone = { validated: "success", warning: "warning", action_required: "danger", pending_review: "info" } as const;
   return (
     <div className="grid gap-5">
       <PayForm id={p.person.id} hourlyRate={p.person.hourlyRate} employmentType={p.person.employmentType} conditions={conditions} canEdit={isAdmin} today={today} />
+      <Section title="Rate history">
+        {rates.length === 0 ? (
+          <p className="text-xs text-subtle">No rate changes recorded yet. When the base rate changes it appears here with the date it takes effect, and earlier rates are kept.</p>
+        ) : (
+          <ul className="divide-y divide-line-soft text-xs">
+            {describeChanges(rates, today).map((r) => (
+              <li key={r.effectiveFrom} className="flex flex-wrap items-center gap-3 py-2">
+                <span className="w-32 text-ink">{r.effectiveFrom === BASELINE_DATE ? "Before the first change" : `From ${r.effectiveFrom}`}</span>
+                <span className="font-medium text-ink">${r.hourlyRate.toFixed(2)}/h</span>
+                <Badge tone={r.status === "scheduled" ? "info" : r.status === "current" ? "success" : "neutral"}>{r.status === "scheduled" ? "Scheduled" : r.status === "current" ? "Current" : "Past"}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
       <Section title="Advanced rules: overtime, penalties and breaks">
         <EmptyState
           icon={<Wallet className="size-5" />}

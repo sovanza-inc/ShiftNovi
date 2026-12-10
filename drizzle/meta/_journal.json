@@ -372,6 +372,20 @@
       "when": 1796938004325,
       "tag": "0052_forms_triggers_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796939028627,
+      "tag": "0053_pay_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796939031137,
+      "tag": "0054_pay_rates_rls",
+      "breakpoints": true
     }
   ]
 }
