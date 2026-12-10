@@ -61,3 +61,18 @@ describe("payrollCsv", () => {
     expect(csv).toContain('"a,b"');
   });
 });
+
+import { canMarkPaid, canVoid, exportState } from "./run-rules";
+
+describe("export state", () => {
+  const d = new Date();
+  it("is exported until paid or voided", () => {
+    expect(exportState({ paidAt: null, voidedAt: null })).toBe("exported");
+    expect(exportState({ paidAt: d, voidedAt: null })).toBe("paid");
+    expect(exportState({ paidAt: null, voidedAt: d })).toBe("voided");
+  });
+  it("lets only an exported export be paid or voided, so paid ones are final", () => {
+    expect([canMarkPaid("exported"), canMarkPaid("paid"), canMarkPaid("voided")]).toEqual([true, false, false]);
+    expect([canVoid("exported"), canVoid("paid"), canVoid("voided")]).toEqual([true, false, false]);
+  });
+});

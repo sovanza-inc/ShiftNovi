@@ -25,7 +25,7 @@ export async function loadPayrollRun(tx: Tx, tenantId: string, periodStart?: str
   const to = addDays(from, ts.period.days - 1);
   const { company, leave } = await companyMappings(tx, tenantId);
 
-  const past = await tx.select({ id: payrollExports.id, includesHours: payrollExports.includesHours }).from(payrollExports).where(eq(payrollExports.periodStart, from));
+  const past = await tx.select({ id: payrollExports.id, includesHours: payrollExports.includesHours }).from(payrollExports).where(and(eq(payrollExports.periodStart, from), isNull(payrollExports.voidedAt)));
   const includeHours = !past.some((p) => p.includesHours);
 
   const leaveRows = await tx
@@ -81,7 +81,7 @@ export async function loadPayrollRun(tx: Tx, tenantId: string, periodStart?: str
 
 export async function listExports(tx: Tx) {
   return tx
-    .select({ id: payrollExports.id, periodLabel: payrollExports.periodLabel, includesHours: payrollExports.includesHours, people: payrollExports.people, totals: payrollExports.totals, createdAt: payrollExports.createdAt })
+    .select({ id: payrollExports.id, periodLabel: payrollExports.periodLabel, includesHours: payrollExports.includesHours, people: payrollExports.people, totals: payrollExports.totals, createdAt: payrollExports.createdAt, paidAt: payrollExports.paidAt, voidedAt: payrollExports.voidedAt })
     .from(payrollExports)
     .orderBy(desc(payrollExports.createdAt))
     .limit(50);
@@ -111,4 +111,31 @@ export async function createPayrollExport(tx: Tx, tenantId: string, userId: stri
     meta: { period: run.period.label, people: run.prep.totals.people, includesHours: run.includeHours, claims: run.ids.claims.length, trips: run.ids.trips.length, production: run.ids.output.length },
   });
   return { id: row.id };
+}
+
+/** Mark an export paid: payroll has processed it. Returns false when it isn't in a state that allows that. */
+export async function markExportPaid(tx: Tx, tenantId: string, userId: string, id: string) {
+  const [row] = await tx
+    .update(payrollExports)
+    .set({ paidAt: new Date(), paidBy: userId })
+    .where(and(eq(payrollExports.id, id), isNull(payrollExports.paidAt), isNull(payrollExports.voidedAt)))
+    .returning({ label: payrollExports.periodLabel });
+  if (!row) return false;
+  await tx.insert(auditLog).values({ tenantId, actorUserId: userId, action: "payroll.paid", entity: "tenant", entityId: tenantId, meta: { exportId: id, period: row.label } });
+  return true;
+}
+
+/** Void an export that hasn't been paid: what it contained can be exported again. Returns false when it can't be voided. */
+export async function voidExport(tx: Tx, tenantId: string, userId: string, id: string) {
+  const [row] = await tx
+    .update(payrollExports)
+    .set({ voidedAt: new Date(), voidedBy: userId })
+    .where(and(eq(payrollExports.id, id), isNull(payrollExports.paidAt), isNull(payrollExports.voidedAt)))
+    .returning({ label: payrollExports.periodLabel });
+  if (!row) return false;
+  await tx.update(expenseClaims).set({ payrollExportId: null }).where(eq(expenseClaims.payrollExportId, id));
+  await tx.update(mileageTrips).set({ payrollExportId: null }).where(eq(mileageTrips.payrollExportId, id));
+  await tx.update(productionRecords).set({ payrollExportId: null }).where(eq(productionRecords.payrollExportId, id));
+  await tx.insert(auditLog).values({ tenantId, actorUserId: userId, action: "payroll.void", entity: "tenant", entityId: tenantId, meta: { exportId: id, period: row.label } });
+  return true;
 }

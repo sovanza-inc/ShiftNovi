@@ -4,9 +4,9 @@ import { withTenant } from "@/db";
 import { requireRole } from "@/lib/auth/session";
 import { dollars } from "@/lib/expenses/rules";
 import { fmtDateTime } from "@/lib/format";
-import { listExports, loadPayrollRun } from "@/lib/payroll/run";
+import { canMarkPaid, canVoid, EXPORT_STATE, exportState, listExports, loadPayrollRun } from "@/lib/payroll/run";
 import { periodOptions } from "@/lib/reports";
-import { exportPayroll } from "./actions";
+import { exportPayroll, markPaid, voidPayrollExport } from "./actions";
 
 export const metadata = { title: "Payroll" };
 
@@ -56,7 +56,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       <Card className="mb-5 overflow-hidden">
         <CardHeader title="Ready to export" />
         {run.prep.lines.length === 0 ? (
-          <EmptyState icon={<Banknote className="size-5" />} title="Nothing to export" detail={run.includeHours ? "No approved hours or approved claims, trips or production for this pay period yet." : "Everything approved for this period has already been exported."} />
+          <EmptyState
+            icon={<Banknote className="size-5" />}
+            title="Nothing to export"
+            detail={run.includeHours ? "No approved hours or approved claims, trips or production for this pay period yet." : "Everything approved for this period has already been exported."}
+          />
         ) : (
           <Table>
             <THead>
@@ -116,7 +120,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       <Card className="overflow-hidden">
         <CardHeader title="Export history" />
         {d.exports.length === 0 ? (
-          <EmptyState icon={<Banknote className="size-5" />} title="No exports yet" detail="Exports you create appear here to download again." />
+          <EmptyState
+            icon={<Banknote className="size-5" />}
+            title="No exports yet"
+            detail="Exports you create appear here to download again. Mark one as paid once payroll has processed it; void one that was wrong to release what it contained."
+          />
         ) : (
           <Table>
             <THead>
@@ -124,24 +132,43 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
               <Th>Pay period</Th>
               <Th>Contains</Th>
               <Th className="text-right">People</Th>
+              <Th>Status</Th>
               <Th>
-                <span className="sr-only">Download</span>
+                <span className="sr-only">Actions</span>
               </Th>
             </THead>
             <tbody>
-              {d.exports.map((x) => (
-                <Tr key={x.id}>
-                  <Td>{fmtDateTime(x.createdAt)}</Td>
-                  <Td>{x.periodLabel}</Td>
-                  <Td>{x.includesHours ? "Hours, leave and approved claims" : "Approved claims only"}</Td>
-                  <Td className="text-right">{x.people}</Td>
-                  <Td>
-                    <a href={`/payroll/export/${x.id}`} className={buttonClass.row}>
-                      Download
-                    </a>
-                  </Td>
-                </Tr>
-              ))}
+              {d.exports.map((x) => {
+                const state = exportState(x);
+                return (
+                  <Tr key={x.id}>
+                    <Td>{fmtDateTime(x.createdAt)}</Td>
+                    <Td>{x.periodLabel}</Td>
+                    <Td>{x.includesHours ? "Hours, leave and approved claims" : "Approved claims only"}</Td>
+                    <Td className="text-right">{x.people}</Td>
+                    <Td>
+                      <Badge tone={EXPORT_STATE[state].tone}>{EXPORT_STATE[state].label}</Badge>
+                    </Td>
+                    <Td>
+                      <span className="flex gap-2">
+                        <a href={`/payroll/export/${x.id}`} className={buttonClass.row}>
+                          Download
+                        </a>
+                        {canMarkPaid(state) && (
+                          <form action={markPaid.bind(null, x.id)}>
+                            <button className={buttonClass.row}>Mark as paid</button>
+                          </form>
+                        )}
+                        {canVoid(state) && (
+                          <form action={voidPayrollExport.bind(null, x.id)}>
+                            <button className={buttonClass.row}>Void</button>
+                          </form>
+                        )}
+                      </span>
+                    </Td>
+                  </Tr>
+                );
+              })}
             </tbody>
           </Table>
         )}

@@ -82,6 +82,22 @@ async function main() {
     t = await text(asad);
     expect(!t.includes(marker) && !(await asad.evaluate(() => document.querySelector("main tbody")?.textContent?.includes("$24.50"))), "The claim isn't offered a second time");
 
+    // Void releases the export's items; a paid export is final.
+    await press(asad, "Void");
+    t = await text(asad);
+    expect(t.includes("Voided"), "An unpaid export can be voided");
+    await go(asad, "/payroll");
+    t = await text(asad);
+    expect(t.includes(who) && t.includes("$24.50"), "A voided export's claim is offered for export again");
+    await press(asad, "Export payroll data");
+    await press(asad, "Mark as paid");
+    t = await text(asad);
+    expect(t.includes("Paid"), "An export can be marked as paid");
+    const btns = await asad.evaluate(() => [...document.querySelectorAll("main button")].map((b) => b.textContent?.trim()));
+    expect(!btns.includes("Mark as paid") && !btns.includes("Void"), "A paid export can't be paid again or voided");
+    await go(asad, "/payroll");
+    expect(!(await text(asad)).includes(who) || !(await asad.evaluate(() => document.querySelector("main tbody")?.textContent?.includes("$24.50"))), "A paid export's claim isn't offered again");
+
     // Reports.
     await go(asad, "/reports");
     t = await text(asad);

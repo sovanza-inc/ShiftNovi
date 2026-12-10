@@ -70,3 +70,14 @@ export function payrollCsv(periodLabel: string, lines: PayrollLine[]) {
   const rows = lines.map((l) => [periodLabel, l.person.name, l.person.code, l.person.payrollId, h(l.ordinary), h(l.overtime), h(l.leave), d(l.person.expensesCents), d(l.person.mileageCents), d(l.person.productionCents)]);
   return "﻿" + [head, ...rows].map((r) => r.map(esc).join(",")).join("\r\n") + "\r\n";
 }
+
+export type ExportState = "exported" | "paid" | "voided";
+export const EXPORT_STATE: Record<ExportState, { label: string; tone: "info" | "success" | "neutral" }> = {
+  exported: { label: "Exported", tone: "info" },
+  paid: { label: "Paid", tone: "success" },
+  voided: { label: "Voided", tone: "neutral" },
+};
+export const exportState = (e: { paidAt: Date | null; voidedAt: Date | null }): ExportState => (e.voidedAt ? "voided" : e.paidAt ? "paid" : "exported");
+/** An export can be marked paid once, and voided only while it hasn't been paid. Paid and voided exports are final. */
+export const canMarkPaid = (s: ExportState) => s === "exported";
+export const canVoid = (s: ExportState) => s === "exported";
