@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { auditLog, expenseClaims, leaveRequests, mileageTrips, payrollExports, productionRecords } from "@/db/schema";
+import { auditLog, employees, expenseClaims, leaveRequests, mileageTrips, payrollExports, productionRecords } from "@/db/schema";
 import { addDays } from "@/lib/dates";
 import { periodTimesheets } from "@/lib/timesheets";
 import { companyMappings, exportReadiness, payCategories } from "./index";
@@ -50,8 +50,11 @@ export async function loadPayrollRun(tx: Tx, tenantId: string, periodStart?: str
   const mil = key(trips, (r) => r.cents);
   const prod = key(output, (r) => r.cents);
 
-  const people: PayrollPerson[] = ts.rows.map((r) => {
-    const e = r.employee;
+  // Everyone, not only people with time data: someone with just an approved expense or leave still gets paid.
+  const everyone = await tx.select().from(employees).orderBy(asc(employees.firstName), asc(employees.lastName));
+  const byId = new Map(ts.rows.map((r) => [r.employee.id, r]));
+  const people: PayrollPerson[] = everyone.map((e) => {
+    const r = byId.get(e.id);
     const cats = payCategories({ hourlyRate: e.hourlyRate ? Number(e.hourlyRate) : null, leaveTypes: leave, company, person: e.payrollMappings });
     const ready = exportReadiness({ excluded: e.payrollExcluded, externalId: e.payrollExternalId, rows: cats });
     return {
@@ -61,9 +64,9 @@ export async function loadPayrollRun(tx: Tx, tenantId: string, periodStart?: str
       payrollId: e.payrollExternalId ?? "",
       ready: ready.ready,
       reason: ready.detail || ready.label,
-      timesheetOk: r.status === "approved" || r.status === "locked",
-      ordinary: r.calc.ordinary,
-      overtime: r.calc.overtime,
+      timesheetOk: !r || r.status === "approved" || r.status === "locked",
+      ordinary: r?.calc.ordinary ?? 0,
+      overtime: r?.calc.overtime ?? 0,
       leave: leaveH.get(e.id) ?? 0,
       expensesCents: exp.get(e.id) ?? 0,
       mileageCents: mil.get(e.id) ?? 0,
