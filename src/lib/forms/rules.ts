@@ -175,3 +175,84 @@ export function matchesTarget(p: TargetPerson, t: FormTarget): boolean {
 }
 
 export const newFieldId = () => `f${Math.random().toString(36).slice(2, 9)}`;
+
+// ---- Event-triggered forms (spec §17): created when something happens on the roster instead of on a calendar ----
+
+export type FormTrigger = "none" | "shift_start" | "shift_end" | "first_shift_at_site";
+export const TRIGGERS: Record<FormTrigger, { label: string; help: string }> = {
+  none: { label: "On a date", help: "Created on the start date, once or repeating." },
+  shift_start: { label: "Before each shift", help: "A person gets it for each upcoming shift and should finish it before the shift starts (e.g. a vehicle inspection)." },
+  shift_end: { label: "After each shift", help: "A person gets it once a shift has finished (e.g. a site checklist)." },
+  first_shift_at_site: { label: "Before their first shift at a site", help: "A person gets it once, before they first work at each site (e.g. a safety induction)." },
+};
+export const isTrigger = (v: string): v is FormTrigger => v in TRIGGERS;
+
+/** How far ahead of a shift a "before" form is created, and how far back a missed "after" form is still created. */
+export const TRIGGER_AHEAD_DAYS = 7;
+export const TRIGGER_BACK_DAYS = 30;
+
+export type ShiftFact = { employeeId: string; siteId: string | null; startYmd: string; endYmd: string };
+
+/**
+ * The forms a trigger calls for. `shifts` are published shifts (all of a person's, so a "first shift at a site" can be
+ * told from a later one). One form per person per shift day. `from`/`to` bound the assignment's own dates.
+ */
+export function triggered(
+  trigger: Exclude<FormTrigger, "none">,
+  a: { startDate: string; endDate: string | null; dueDays: number },
+  shifts: ShiftFact[],
+  today: string,
+): { employeeId: string; occurrence: string; dueDate: string }[] {
+  const back = addDays(today, -TRIGGER_BACK_DAYS);
+  const ahead = addDays(today, TRIGGER_AHEAD_DAYS);
+  const within = (d: string) => d >= a.startDate && (!a.endDate || d <= a.endDate);
+  let picked: ShiftFact[];
+  if (trigger === "first_shift_at_site") {
+    const first = new Map<string, ShiftFact>();
+    for (const s of [...shifts].sort((x, y) => x.startYmd.localeCompare(y.startYmd))) {
+      const k = `${s.employeeId}|${s.siteId ?? ""}`;
+      if (!first.has(k)) first.set(k, s);
+    }
+    picked = [...first.values()].filter((s) => s.startYmd >= back && s.startYmd <= ahead);
+  } else if (trigger === "shift_start") {
+    picked = shifts.filter((s) => s.startYmd >= today && s.startYmd <= ahead);
+  } else {
+    picked = shifts.filter((s) => s.endYmd <= today && s.startYmd >= back);
+  }
+  const seen = new Set<string>();
+  const out: { employeeId: string; occurrence: string; dueDate: string }[] = [];
+  for (const s of picked) {
+    if (!within(s.startYmd)) continue;
+    const key = `${s.employeeId}|${s.startYmd}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // Before-forms are due on the shift's day; after-forms get the assignment's due days from the shift.
+    out.push({ employeeId: s.employeeId, occurrence: s.startYmd, dueDate: trigger === "shift_end" ? dueFor(s.startYmd, a.dueDays) : s.startYmd });
+  }
+  return out;
+}
+
+// ---- Multi-step approval (spec §17: approval workflows) ----
+
+export const MAX_APPROVAL_LEVELS = 2;
+export const APPROVAL_LEVELS: Record<number, string> = { 1: "One approval (a manager or admin)", 2: "Two approvals (a manager or admin, then a different admin)" };
+
+export type ApprovalStep = { step: number; userId: string; at: string };
+
+/**
+ * What a decision does at the current step. Approving the last step finishes the review; approving an earlier one moves
+ * it to the next step. Reject and "needs changes" end or reopen it at any step. The second step needs an admin who
+ * didn't give the first approval (separation of duties).
+ */
+export function decideReview(
+  p: { levels: number; step: number; approvals: ApprovalStep[]; role: "admin" | "manager" | "employee"; userId: string },
+  decision: "approved" | "rejected" | "correction_requested",
+): { error: string } | { review: "approved" | "rejected" | "correction_requested" | "pending"; step: number; moved: boolean } {
+  const levels = Math.min(Math.max(p.levels, 1), MAX_APPROVAL_LEVELS);
+  if (p.role === "employee") return { error: "Only managers and admins can review." };
+  if (p.step >= 2 && p.role !== "admin") return { error: "The second approval needs a workspace admin." };
+  if (p.step >= 2 && p.approvals.some((x) => x.userId === p.userId)) return { error: "A different admin must give the second approval." };
+  if (decision !== "approved") return { review: decision, step: 1, moved: false };
+  if (p.step < levels) return { review: "pending", step: p.step + 1, moved: true };
+  return { review: "approved", step: p.step, moved: false };
+}

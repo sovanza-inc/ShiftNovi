@@ -1,8 +1,9 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, ne, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { employees, formAssignments, formRequests, formTemplates } from "@/db/schema";
-import { bucketOf, dueFor, formStatus, matchesTarget, occurrences } from "./rules";
+import { employees, formAssignments, formRequests, formTemplates, shifts } from "@/db/schema";
+import { DEFAULT_TZ, ymdIn } from "@/lib/dates";
+import { bucketOf, dueFor, formStatus, isTrigger, matchesTarget, occurrences, triggered, type ShiftFact } from "./rules";
 
 export * from "./rules";
 
@@ -33,7 +34,20 @@ export async function syncRequests(tx: Tx, tenantId: string, today: string) {
     .from(employees)
     .where(ne(employees.status, "inactive"));
   const rows: (typeof formRequests.$inferInsert)[] = [];
+  // Roster-triggered assignments look at published shifts; load them once, only if one exists.
+  const needShifts = assignments.some(({ a }) => isTrigger(a.trigger) && a.trigger !== "none");
+  const shiftFacts: ShiftFact[] = needShifts
+    ? (await tx.select({ employeeId: shifts.employeeId, siteId: shifts.siteId, startsAt: shifts.startsAt, endsAt: shifts.endsAt }).from(shifts).where(eq(shifts.status, "published")))
+        .filter((s) => s.employeeId)
+        .map((s) => ({ employeeId: s.employeeId!, siteId: s.siteId, startYmd: ymdIn(s.startsAt, DEFAULT_TZ), endYmd: ymdIn(s.endsAt, DEFAULT_TZ) }))
+    : [];
   for (const { a } of assignments) {
+    if (isTrigger(a.trigger) && a.trigger !== "none") {
+      const mine = new Set(people.filter((p) => matchesTarget(p, a.target)).map((p) => p.id));
+      for (const t of triggered(a.trigger, a, shiftFacts.filter((s) => mine.has(s.employeeId)), today))
+        rows.push({ tenantId, templateId: a.templateId, assignmentId: a.id, employeeId: t.employeeId, occurrence: t.occurrence, dueDate: t.dueDate });
+      continue;
+    }
     const dates = occurrences(a, today).filter((d) => a.recurrence === "once" || d >= addDays(today, -30));
     for (const p of people.filter((p) => matchesTarget(p, a.target))) {
       for (const d of dates) rows.push({ tenantId, templateId: a.templateId, assignmentId: a.id, employeeId: p.id, occurrence: d, dueDate: dueFor(d, a.dueDays) });

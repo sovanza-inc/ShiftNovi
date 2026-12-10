@@ -103,7 +103,7 @@ export default async function TemplatePage({ params, searchParams }: PageProps<"
       <TemplateBuilder
         templateId={t?.id ?? null}
         initial={t?.fields ?? []}
-        meta={{ name: t?.name ?? "", category: t?.category ?? "", description: t?.description ?? "", requiresApproval: t?.requiresApproval ?? false, onDemand: t?.onDemand ?? false }}
+        meta={{ name: t?.name ?? "", category: t?.category ?? "", description: t?.description ?? "", requiresApproval: t?.requiresApproval ?? false, approvalLevels: t?.approvalLevels ?? 1, onDemand: t?.onDemand ?? false }}
       />
       {t && sp.assign === "1" && t.status === "active" && (
         <Drawer title={`Assign ${t.name}`} close={base} subtitle="People get it in My forms (and the mobile app) and a notification.">

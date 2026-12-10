@@ -7,7 +7,7 @@ import { buttonClass, cn, fieldClass, FormMessage, textareaClass, useKeepValuesA
 import { choicesOf, FIELD_TYPES, FORM_CATEGORIES, type FormField, type FormFieldType, newFieldId } from "@/lib/forms/rules";
 import { saveTemplate, type TemplateState } from "../../actions";
 
-type Meta = { name: string; category: string; description: string; requiresApproval: boolean; onDemand: boolean };
+type Meta = { name: string; category: string; description: string; requiresApproval: boolean; approvalLevels: number; onDemand: boolean };
 
 /** §17 template builder: questions of 15 types, required flags, options, and "show only if" conditions. */
 export function TemplateBuilder({ templateId, initial, meta }: { templateId: string | null; initial: FormField[]; meta: Meta }) {
@@ -53,6 +53,10 @@ export function TemplateBuilder({ templateId, initial, meta }: { templateId: str
           <span>
             Needs approval
             <span className="block text-[11px] text-subtle">A manager approves, rejects or asks for corrections.</span>
+            <select name="approvalLevels" defaultValue={String(meta.approvalLevels)} className="mt-1.5 h-9 rounded-md border border-line bg-white px-2 text-xs text-ink">
+              <option value="1">One approval (a manager or admin)</option>
+              <option value="2">Two approvals (a manager or admin, then a different admin)</option>
+            </select>
           </span>
         </label>
         <label className="flex items-start gap-2.5 text-xs text-ink">

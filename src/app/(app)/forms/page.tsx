@@ -7,7 +7,7 @@ import { employees, formAssignments, formTemplates, sites, teams } from "@/db/sc
 import { requireRole } from "@/lib/auth/session";
 import { requireModule } from "@/lib/modules";
 import { ymdIn } from "@/lib/dates";
-import { listRequests, listTemplates, STATUS_LABEL, summarise, syncRequests } from "@/lib/forms";
+import { isTrigger, listRequests, listTemplates, STATUS_LABEL, summarise, syncRequests, TRIGGERS } from "@/lib/forms";
 import { statusTone } from "@/lib/forms/labels";
 import { fmtLongDate } from "@/lib/format";
 import { EMPLOYMENT_TYPES } from "@/lib/people/rules";
@@ -176,7 +176,7 @@ export default async function FormsPage({ searchParams }: PageProps<"/forms">) {
                     <Td className="font-medium">{t.name}</Td>
                     <Td>{t.category}</Td>
                     <Td>{t.fields.length}</Td>
-                    <Td className="text-subtle">{[t.requiresApproval && "Needs approval", t.onDemand && "Anyone, any time"].filter(Boolean).join(" · ") || "—"}</Td>
+                    <Td className="text-subtle">{[t.requiresApproval && (t.approvalLevels > 1 ? "Needs two approvals" : "Needs approval"), t.onDemand && "Anyone, any time"].filter(Boolean).join(" · ") || "—"}</Td>
                     <Td>
                       <Badge tone={t.status === "active" ? "success" : "neutral"}>{t.status === "active" ? `Published · v${t.version}` : t.status === "draft" ? "Draft" : "Archived"}</Badge>
                     </Td>
@@ -215,7 +215,7 @@ export default async function FormsPage({ searchParams }: PageProps<"/forms">) {
                   <Tr key={a.id}>
                     <Td className="font-medium">{name}</Td>
                     <Td className="max-w-xs truncate whitespace-normal">{targetText(a.target)}</Td>
-                    <Td>{RECUR[a.recurrence]}</Td>
+                    <Td>{a.trigger !== "none" && isTrigger(a.trigger) ? TRIGGERS[a.trigger].label : RECUR[a.recurrence]}</Td>
                     <Td>
                       {day(a.startDate)}
                       {a.endDate ? ` – ${day(a.endDate)}` : ""}

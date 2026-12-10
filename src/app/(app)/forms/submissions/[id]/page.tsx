@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth/session";
 import { requireModule } from "@/lib/modules";
 import { ymdIn } from "@/lib/dates";
 import { formStatus, loadRequest, STATUS_LABEL } from "@/lib/forms";
+import { decideReview } from "@/lib/forms/rules";
 import { statusTone } from "@/lib/forms/labels";
 import { fmtDateTime, fmtLongDate } from "@/lib/format";
 import { reviewSubmission } from "../../actions";
@@ -18,7 +19,7 @@ const day = (ymd: string | null) => (ymd ? fmtLongDate(new Date(`${ymd}T12:00:00
 
 /** One submission: answers as submitted (with the questions of that version), and the review (§16). */
 export default async function SubmissionPage({ params, searchParams }: PageProps<"/forms/submissions/[id]">) {
-  const { active } = await requireRole("manager");
+  const { user, active } = await requireRole("manager");
   await requireModule(active.tenantId, "forms");
   const { id } = await params;
   const sp = await searchParams;
@@ -33,6 +34,9 @@ export default async function SubmissionPage({ params, searchParams }: PageProps
   const { r, t } = data;
   const status = formStatus(r, ymdIn(new Date()));
   const reviewable = r.status === "submitted" && (r.review === "pending" || r.review === "not_required");
+  // On the second step only an admin who didn't give the first approval can approve.
+  const canApprove = !("error" in decideReview({ levels: t.approvalLevels, step: r.reviewStep, approvals: r.approvals, role: active.role, userId: user.id }, "approved"));
+  const stepText = t.requiresApproval && t.approvalLevels > 1 && r.review === "pending" ? ` (approval ${r.reviewStep} of ${t.approvalLevels})` : "";
 
   return (
     <>
@@ -61,7 +65,7 @@ export default async function SubmissionPage({ params, searchParams }: PageProps
                 ["Assigned", day(r.occurrence)],
                 ["Due", day(r.dueDate)],
                 ["Submitted", r.submittedAt ? fmtDateTime(r.submittedAt) : "—"],
-                ["Approval", t.requiresApproval ? "Required" : "Not required"],
+                ["Approval", t.requiresApproval ? (t.approvalLevels > 1 ? `Required: two approvals${stepText}` : "Required") : "Not required"],
                 ...(r.reviewedAt ? [["Reviewed", `${data.reviewer ?? "—"}, ${fmtDateTime(r.reviewedAt)}`] as [string, string]] : []),
                 ...(r.reviewNote ? [["Note", r.reviewNote] as [string, string]] : []),
               ]}
@@ -75,10 +79,12 @@ export default async function SubmissionPage({ params, searchParams }: PageProps
                   <textarea name="note" rows={3} className={textareaClass} />
                 </Field>
                 {sp.error === "note" && <p className="text-[11px] text-danger">Add a short note so {data.first} knows what to change.</p>}
+                {typeof sp.error === "string" && sp.error !== "note" && <p className="text-[11px] text-danger">{sp.error}</p>}
+                {t.requiresApproval && !canApprove && r.review === "pending" && <p className="text-[11px] text-subtle">This is waiting for a different workspace admin to give the second approval.</p>}
                 <div className="flex flex-wrap gap-2">
-                  {t.requiresApproval && (
+                  {t.requiresApproval && canApprove && (
                     <button formAction={reviewSubmission.bind(null, r.id, "approved")} className={buttonClass.primary}>
-                      Approve
+                      Approve{stepText}
                     </button>
                   )}
                   <button formAction={reviewSubmission.bind(null, r.id, "correction_requested")} className={buttonClass.secondary}>

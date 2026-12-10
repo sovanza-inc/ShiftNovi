@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ActionForm, Field, fieldClass } from "@/components/ui";
+import { type FormTrigger, TRIGGERS } from "@/lib/forms/rules";
 import { createAssignment } from "../../actions";
 
 type Option = { value: string; label: string };
@@ -10,6 +11,7 @@ const KINDS = { everyone: "Everyone", people: "Specific people", role: "Role (jo
 /** §17 assignment: who (person, role, site, team, employment type or everyone), when, how often, and due days. */
 export function AssignForm({ templateId, options, today }: { templateId: string; options: Record<Exclude<keyof typeof KINDS, "everyone">, Option[]>; today: string }) {
   const [kind, setKind] = useState<keyof typeof KINDS>("people");
+  const [trigger, setTrigger] = useState<FormTrigger>("none");
   const choices = kind === "everyone" ? [] : options[kind];
   return (
     <ActionForm action={createAssignment.bind(null, templateId)} submit="Assign form">
@@ -37,14 +39,25 @@ export function AssignForm({ templateId, options, today }: { templateId: string;
         </fieldset>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="How often">
-          <select name="recurrence" defaultValue="once" className={fieldClass}>
-            <option value="once">Once</option>
-            <option value="daily">Every day</option>
-            <option value="weekly">Every week</option>
-            <option value="monthly">Every month</option>
+        <Field label="When it is created" help={TRIGGERS[trigger].help} className="col-span-2">
+          <select name="trigger" value={trigger} onChange={(e) => setTrigger(e.target.value as FormTrigger)} className={fieldClass}>
+            {Object.entries(TRIGGERS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
           </select>
         </Field>
+        {trigger === "none" && (
+          <Field label="How often">
+            <select name="recurrence" defaultValue="once" className={fieldClass}>
+              <option value="once">Once</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week</option>
+              <option value="monthly">Every month</option>
+            </select>
+          </Field>
+        )}
         <Field label="Due (days after start)">
           <input name="dueDays" type="number" min={0} max={365} defaultValue={7} className={fieldClass} />
         </Field>

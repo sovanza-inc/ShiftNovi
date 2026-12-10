@@ -10,7 +10,7 @@ import { auditLog, formAssignments, formRequests, formTemplates, type FormField 
 import { requireRole } from "@/lib/auth/session";
 import { requireModule } from "@/lib/modules";
 import { ymdIn } from "@/lib/dates";
-import { FIELD_TYPES, syncRequests, validateTemplate } from "@/lib/forms";
+import { decideReview, FIELD_TYPES, syncRequests, TRIGGERS, validateTemplate } from "@/lib/forms";
 import { notify } from "@/lib/notifications";
 
 export type TemplateState = { error?: string };
@@ -51,6 +51,7 @@ export async function saveTemplate(templateId: string | null, _prev: TemplateSta
     description: meta.data.description || null,
     fields,
     requiresApproval: form.get("requiresApproval") === "on",
+    approvalLevels: form.get("requiresApproval") === "on" && form.get("approvalLevels") === "2" ? 2 : 1,
     onDemand: form.get("onDemand") === "on",
     updatedAt: new Date(),
   };
@@ -96,6 +97,7 @@ export async function setTemplateStatus(templateId: string, status: "active" | "
 const assignSchema = z.object({
   kind: z.enum(["everyone", "people", "role", "site", "team", "employment_type"]),
   recurrence: z.enum(["once", "daily", "weekly", "monthly"]),
+  trigger: z.enum(["none", "shift_start", "shift_end", "first_shift_at_site"]).default("none"),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a start date."),
   endDate: z
     .string()
@@ -128,7 +130,8 @@ export async function createAssignment(templateId: string, _prev: ActionFormStat
         tenantId: active.tenantId,
         templateId,
         target: { kind: v.kind, values },
-        recurrence: v.recurrence,
+        recurrence: v.trigger === "none" ? v.recurrence : "once",
+        trigger: v.trigger,
         startDate: v.startDate,
         endDate: v.endDate,
         dueDays: v.dueDays,
@@ -144,15 +147,17 @@ export async function createAssignment(templateId: string, _prev: ActionFormStat
       action: "form.assign",
       entity: "form",
       entityId: templateId,
-      meta: { kind: v.kind, values, recurrence: v.recurrence, people: created.length },
+      meta: { kind: v.kind, values, recurrence: v.recurrence, trigger: v.trigger, people: created.length },
     });
     revalidatePath("/forms");
     return {
       ok: created.length
         ? `Assigned to ${new Set(created.map((c) => c.employeeId)).size} ${new Set(created.map((c) => c.employeeId)).size === 1 ? "person" : "people"}.`
-        : v.startDate > today
-          ? `Scheduled. People get it from ${v.startDate}.`
-          : "Saved, but nobody matches yet.",
+        : v.trigger !== "none"
+          ? `Saved. ${TRIGGERS[v.trigger].label}: people get it automatically when their roster calls for it.`
+          : v.startDate > today
+            ? `Scheduled. People get it from ${v.startDate}.`
+            : "Saved, but nobody matches yet.",
     };
   });
 }
@@ -179,16 +184,30 @@ export async function reviewSubmission(requestId: string, decision: "approved" |
   await requireModule(active.tenantId, "forms");
   const note = String(form.get("note") ?? "").trim();
   if (decision !== "approved" && note.length < 3) redirect(`/forms/submissions/${requestId}?error=note&decision=${decision}`);
+  let problem: string | null = null;
   await withTenant(active.tenantId, async (tx) => {
     const [r] = await tx
-      .select({ r: formRequests, name: formTemplates.name })
+      .select({ r: formRequests, name: formTemplates.name, levels: formTemplates.approvalLevels })
       .from(formRequests)
       .innerJoin(formTemplates, eq(formTemplates.id, formRequests.templateId))
       .where(eq(formRequests.id, requestId));
     if (!r || r.r.status !== "submitted") return;
+    const step = decideReview({ levels: r.levels, step: r.r.reviewStep, approvals: r.r.approvals, role: active.role, userId: user.id }, decision);
+    if ("error" in step) {
+      problem = step.error;
+      return;
+    }
+    const approvals = step.moved ? [...r.r.approvals, { step: r.r.reviewStep, userId: user.id, at: new Date().toISOString() }] : step.review === "approved" ? [...r.r.approvals, { step: r.r.reviewStep, userId: user.id, at: new Date().toISOString() }] : [];
+    if (step.moved) {
+      // First of two approvals: stays under review, now waiting for an admin.
+      await tx.update(formRequests).set({ reviewStep: step.step, approvals, reviewNote: note || null }).where(eq(formRequests.id, requestId));
+      await notify(tx, active.tenantId, { roles: ["admin"] }, { kind: "approval", title: `${r.name} needs a second approval`, detail: "A manager has approved it.", href: `/forms/submissions/${requestId}`, exceptUserId: user.id });
+      await tx.insert(auditLog).values({ tenantId: active.tenantId, actorUserId: user.id, action: "form.review", entity: "person", entityId: r.r.employeeId, meta: { form: r.name, requestId, decision, step: r.r.reviewStep, note: note || undefined } });
+      return;
+    }
     await tx
       .update(formRequests)
-      .set({ review: decision, reviewedBy: user.id, reviewedAt: new Date(), reviewNote: note || null, ...(decision === "correction_requested" ? { status: "in_progress" as const } : {}) })
+      .set({ review: step.review, reviewStep: 1, approvals, reviewedBy: user.id, reviewedAt: new Date(), reviewNote: note || null, ...(decision === "correction_requested" ? { status: "in_progress" as const } : {}) })
       .where(eq(formRequests.id, requestId));
     await notify(
       tx,
@@ -210,6 +229,7 @@ export async function reviewSubmission(requestId: string, decision: "approved" |
       meta: { form: r.name, requestId, decision, note: note || undefined },
     });
   });
+  if (problem) redirect(`/forms/submissions/${requestId}?error=${encodeURIComponent(problem)}`);
   revalidatePath("/forms");
   redirect(`/forms/submissions/${requestId}?reviewed=1`);
 }

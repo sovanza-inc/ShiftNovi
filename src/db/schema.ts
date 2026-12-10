@@ -1207,6 +1207,8 @@ export const formTemplates = pgTable("form_templates", {
   description: text("description"),
   fields: jsonb("fields").$type<FormField[]>().notNull().default([]),
   requiresApproval: boolean("requires_approval").notNull().default(false),
+  // 1 = one approval; 2 = a manager or admin, then a different admin.
+  approvalLevels: integer("approval_levels").notNull().default(1),
   // Incident and hazard reports: anyone can submit without an assignment.
   onDemand: boolean("on_demand").notNull().default(false),
   status: formTemplateStatusEnum("status").notNull().default("draft"),
@@ -1230,6 +1232,8 @@ export const formAssignments = pgTable("form_assignments", {
   endDate: date("end_date"),
   // Due this many days after each occurrence starts.
   dueDays: integer("due_days").notNull().default(7),
+  // none (on a date) | shift_start | shift_end | first_shift_at_site: created from the roster instead of the calendar.
+  trigger: text("trigger").notNull().default("none"),
   active: boolean("active").notNull().default(true),
   assignedBy: uuid("assigned_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
@@ -1262,6 +1266,9 @@ export const formRequests = pgTable(
     reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     reviewNote: text("review_note"),
+    // Multi-step approval: which approval is next, and who gave the earlier ones.
+    reviewStep: integer("review_step").notNull().default(1),
+    approvals: jsonb("approvals").$type<{ step: number; userId: string; at: string }[]>().notNull().default([]),
     createdAt: createdAt(),
   },
   (t) => [

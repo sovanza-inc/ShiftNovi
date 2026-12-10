@@ -365,6 +365,13 @@
       "when": 1796937572209,
       "tag": "0051_payroll_export_paid",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796938004325,
+      "tag": "0052_forms_triggers_approvals",
+      "breakpoints": true
     }
   ]
 }
