@@ -50,6 +50,7 @@ async function main() {
   const tenantId = await db(async (c) => (await c.query(`select tenant_id from employees where email like 'sarah.nguyen@%' limit 1`)).rows[0].tenant_id as string);
   const who = `E2EPay${stamp}`;
   let empId = "";
+  let cat: { id: string } | undefined;
 
   try {
     // A throwaway person with a payroll ID and one approved claim, and no hours, so only the claim goes out.
@@ -58,8 +59,9 @@ async function main() {
     const periodStart = await asad.evaluate(() => document.querySelector<HTMLSelectElement>('select[name="period"]')!.value);
     await db(async (c) => {
       empId = (await c.query(`insert into employees (tenant_id, code, first_name, last_name, payroll_external_id) values ($1,$2,$3,'Tester','E2E-PAY') returning id`, [tenantId, `E${String(stamp).slice(-8)}`, who])).rows[0].id;
-      const cat = (await c.query(`select id from expense_categories where tenant_id = $1 order by sort_order limit 1`, [tenantId])).rows[0];
-      await c.query(`insert into expense_claims (tenant_id, employee_id, category_id, amount_cents, spent_on, description, status) values ($1,$2,$3,2450,$5,$4,'approved')`, [tenantId, empId, cat.id, marker, periodStart]);
+      // A freshly seeded workspace has no categories until someone opens Expenses; use a throwaway one.
+      cat = (await c.query(`insert into expense_categories (tenant_id, name) values ($1,$2) returning id`, [tenantId, `E2E cat ${stamp}`])).rows[0];
+      await c.query(`insert into expense_claims (tenant_id, employee_id, category_id, amount_cents, spent_on, description, status) values ($1,$2,$3,2450,$5,$4,'approved')`, [tenantId, empId, cat!.id, marker, periodStart]);
     });
 
     // Payroll page.
@@ -123,6 +125,7 @@ async function main() {
   } finally {
     await db(async (c) => {
       await c.query(`delete from expense_claims where description = $1`, [marker]);
+      await c.query(`delete from expense_categories where name = $1`, [`E2E cat ${stamp}`]);
       await c.query(`delete from payroll_exports where tenant_id = $1 and csv like $2`, [tenantId, `%${who}%`]);
       if (empId) await c.query(`delete from employees where id = $1`, [empId]);
       await c.query(`delete from visitors where name = $1`, [visitor]);

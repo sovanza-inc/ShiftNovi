@@ -74,10 +74,11 @@ async function cleanup(stamp: number) {
 async function main() {
   const stamp = Date.now();
   const role = `E2EDuty${stamp}`;
-  const r1 = `E2E First aid ${stamp}`; // Sarah's seeded First aid certificate expires 28 Dec 2026.
+  const r1 = `E2E First aid ${stamp}`; // Sarah's seeded First aid certificate expires 20 days from the seed date.
   const r2 = `E2E Missing doc ${stamp}`;
   const today = ymd(0);
-  const later = "2027-01-05"; // after her certificate expires
+  const later = ymd(40); // after her certificate expires (the seed sets that 20 days from today)
+  const expires = new Date(`${ymd(20)}T12:00:00Z`).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const browser = await launch();
   const asad = await session(browser, "asad@acmecleaning.com.au");
   try {
@@ -94,7 +95,7 @@ async function main() {
 
     // An expired document blocks, judged on the shift's day.
     t = await addShift(asad, { day: later, role, start: "03:00", end: "04:00" });
-    expect(t.includes("Missing required documents for this duty") && t.includes(`${r1} expired on 28 Dec 2026`), "Expired document on the shift's day blocks the shift");
+    expect(t.includes("Missing required documents for this duty") && t.includes(`${r1} expired on ${expires}`), "Expired document on the shift's day blocks the shift");
 
     // Switching to warn lets the same shift through, flagged.
     await setMode(asad, r1);
