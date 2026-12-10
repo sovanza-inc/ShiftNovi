@@ -182,7 +182,7 @@ The first list of questions was sent to Sir Asad on 3 Dec 2026; an updated list 
 ## 8. Known issues and loose ends
 
 - **Plan-dependent modules are blocked on the server** with `requireModule(tenantId, key)` (`src/lib/modules.ts`). Use it on every page and action of a new plan-dependent module.
-- **Scheduled jobs aren't scheduled.** `pnpm docs:reminders` (document expiry reminders) and `pnpm purge:locations` must run daily from cron on the server. Form occurrences are created when forms pages load, so they don't need a job.
+- **Scheduled jobs aren't scheduled.** Two daily jobs must be triggered on the server, either by cron running `pnpm docs:reminders` (document expiry reminders) and `pnpm purge:locations`, or by a scheduler calling `GET /api/cron/document-reminders` and `GET /api/cron/purge-locations` with the header `Authorization: Bearer <CRON_SECRET>`. Set `CRON_SECRET` (16+ characters) in the environment; without it the URLs answer 404, so they are off by default. Both are safe to run more than once a day. Scheduled report emails are not among them: nothing sends them until an email provider is connected. Form occurrences are created when forms pages load, so they don't need a job.
 - **Payments, emails and SMS are simulated** until providers are connected (see §3 and §7).
 - **ABN** is only checksum-validated; live ABN Lookup needs a GUID.
 - **Uploads aren't virus-scanned**, though file type and content are checked. A scanning service is still needed.

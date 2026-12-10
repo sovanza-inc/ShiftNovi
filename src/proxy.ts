@@ -24,5 +24,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Skip sign-in and sign-up pages (sign-up checks the session itself), auth API, terminal endpoints (/iclock) and static assets.
-  matcher: ["/((?!login|signup|invite|api/auth|iclock|_next/static|_next/image|brand|avatars|favicon.ico).*)"],
+  matcher: ["/((?!login|signup|invite|api/auth|api/cron|iclock|_next/static|_next/image|brand|avatars|favicon.ico).*)"],
 };
