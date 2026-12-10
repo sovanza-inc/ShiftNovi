@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink, buttonClass, Card, cn, EmptyState, PageHeader } from "@/components/ui";
 import { withTenant } from "@/db";
-import { DOC_STATUS_FILTERS, SCHEDULABLE, isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
+import { requireModule } from "@/lib/modules";
+import { DOC_STATUS_FILTERS, MODULE_REPORTS, SCHEDULABLE, isModuleReport, isReportType, type ReportFilters, reportPickers, runReport } from "@/lib/reports";
 import { requireRole } from "@/lib/auth/session";
 
 export const metadata = { title: "Report" };
@@ -17,6 +18,7 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/r
   const { active } = await requireRole("manager");
   const [{ type }, sp] = await Promise.all([params, searchParams]);
   if (!isReportType(type)) notFound();
+  if (isModuleReport(type)) await requireModule(active.tenantId, MODULE_REPORTS[type].module);
   const f: ReportFilters = Object.fromEntries(
     (["period", "site", "employee", "verify", "docStatus", "category"] as const).flatMap((k) => (typeof sp[k] === "string" && sp[k] ? [[k, sp[k] as string]] : [])),
   );

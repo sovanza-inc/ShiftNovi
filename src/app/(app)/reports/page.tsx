@@ -1,10 +1,11 @@
 import { desc } from "drizzle-orm";
-import { AlarmClock, Banknote, CalendarCheck, ChartNoAxesCombined, CircleAlert, ClipboardList, Clock3, FileText, ScanFace, ShieldCheck, UserX, type LucideIcon } from "lucide-react";
+import { AlarmClock, Banknote, CalendarCheck, ChartNoAxesCombined, CircleAlert, ClipboardCheck, ClipboardList, Clock3, Factory, FileText, MapPin, Receipt, ScanFace, ShieldCheck, UserX, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Badge, buttonClass, Card, cn, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { sequential, withTenant } from "@/db";
-import { reportDeliveries, reportSchedules } from "@/db/schema";
-import { REPORTS, type ReportType } from "@/lib/reports";
+import { reportDeliveries, reportSchedules, tenants } from "@/db/schema";
+import { planHas, planOf } from "@/lib/nav";
+import { isModuleReport, MODULE_REPORTS, REPORTS, type ReportType } from "@/lib/reports";
 import { requireRole } from "@/lib/auth/session";
 import { frequencyLabel, reportHref } from "./shared";
 
@@ -21,15 +22,25 @@ const icons: Record<ReportType, LucideIcon> = {
   missing: CircleAlert,
   payroll: Banknote,
   forms: ClipboardList,
+  expenses: Receipt,
+  mileage: MapPin,
+  production: Factory,
+  tasks: ClipboardCheck,
 };
 
 /** Figma P1: report library and saved / scheduled reports. */
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   const { active } = await requireRole("manager");
   const sp = await searchParams;
-  const [saved, deliveries] = await withTenant(active.tenantId, (tx) =>
-    sequential([tx.select().from(reportSchedules).orderBy(desc(reportSchedules.createdAt)), tx.select().from(reportDeliveries).orderBy(desc(reportDeliveries.createdAt)).limit(200)]),
+  const [saved, deliveries, [tenant]] = await withTenant(active.tenantId, (tx) =>
+    sequential([
+      tx.select().from(reportSchedules).orderBy(desc(reportSchedules.createdAt)),
+      tx.select().from(reportDeliveries).orderBy(desc(reportDeliveries.createdAt)).limit(200),
+      tx.select({ plan: tenants.planCode }).from(tenants),
+    ]),
   );
+  // Reports for optional modules only appear when the plan includes the module.
+  const visible = (Object.keys(REPORTS) as ReportType[]).filter((t) => !isModuleReport(t) || planHas(planOf(tenant?.plan), MODULE_REPORTS[t].module));
 
   return (
     <>
@@ -44,7 +55,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
       />
       {sp.saved === "1" && <Notice>Report saved.</Notice>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {(Object.keys(REPORTS) as ReportType[]).map((t) => {
+        {visible.map((t) => {
           const Icon = icons[t];
           return (
             <Link key={t} href={`/reports/${t}`} className="group">

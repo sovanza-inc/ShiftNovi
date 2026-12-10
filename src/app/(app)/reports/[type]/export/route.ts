@@ -1,7 +1,8 @@
 import { withTenant } from "@/db";
 import { auditLog } from "@/db/schema";
 import { requireRole } from "@/lib/auth/session";
-import { isReportType, runReport, toCsv } from "@/lib/reports";
+import { requireModule } from "@/lib/modules";
+import { isModuleReport, isReportType, MODULE_REPORTS, runReport, toCsv } from "@/lib/reports";
 import { toPdf, toXlsx } from "@/lib/reports/export";
 
 const FORMATS = {
@@ -15,6 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ type: st
   const { user, active } = await requireRole("manager");
   const { type } = await params;
   if (!isReportType(type)) return new Response("Unknown report", { status: 404 });
+  if (isModuleReport(type)) await requireModule(active.tenantId, MODULE_REPORTS[type].module);
   const sp = new URL(req.url).searchParams;
   const format = (sp.get("format") ?? "csv") as keyof typeof FORMATS;
   if (!(format in FORMATS)) return new Response("Unknown format", { status: 400 });

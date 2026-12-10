@@ -886,6 +886,48 @@ export const expenseCategories = pgTable(
   (t) => [uniqueIndex("expense_categories_uq").on(t.tenantId, t.name)],
 );
 
+// Payroll exports: each run of Payroll -> Export for a pay period. Approved expenses, mileage and production that went out
+// carry the export's id, so nothing is exported (or paid) twice. No provider is connected, so the CSV is for manual import.
+export const payrollExports = pgTable(
+  "payroll_exports",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    periodStart: date("period_start").notNull(),
+    periodLabel: text("period_label").notNull(),
+    includesHours: boolean("includes_hours").notNull(),
+    people: integer("people").notNull(),
+    totals: jsonb("totals").$type<Record<string, number>>().notNull(),
+    csv: text("csv").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("payroll_exports_period_idx").on(t.tenantId, t.periodStart)],
+);
+
+// Visitors: a register of expected, on-site and departed visitors (ZKTeco plan first).
+export const visitorStatusEnum = pgEnum("visitor_status", ["expected", "checked_in", "checked_out", "cancelled"]);
+export const visitors = pgTable(
+  "visitors",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: text("name").notNull(),
+    company: text("company").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    purpose: text("purpose").notNull(),
+    expectedDate: date("expected_date").notNull(),
+    hostId: uuid("host_id").references(() => employees.id, { onDelete: "set null" }),
+    siteId: uuid("site_id").references(() => sites.id, { onDelete: "set null" }),
+    status: visitorStatusEnum("status").notNull().default("expected"),
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    checkedOutAt: timestamp("checked_out_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("visitors_tenant_status_idx").on(t.tenantId, t.status, t.expectedDate)],
+);
+
 export const expenseStatusEnum = pgEnum("expense_status", ["submitted", "approved", "rejected", "withdrawn"]);
 
 export const expenseClaims = pgTable(
@@ -907,6 +949,7 @@ export const expenseClaims = pgTable(
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decisionNote: text("decision_note"),
+    payrollExportId: uuid("payroll_export_id").references(() => payrollExports.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [index("expense_claims_employee_idx").on(t.tenantId, t.employeeId, t.spentOn), index("expense_claims_status_idx").on(t.tenantId, t.status)],
@@ -953,6 +996,7 @@ export const mileageTrips = pgTable(
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decisionNote: text("decision_note"),
+    payrollExportId: uuid("payroll_export_id").references(() => payrollExports.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1012,6 +1056,7 @@ export const productionRecords = pgTable(
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decisionNote: text("decision_note"),
+    payrollExportId: uuid("payroll_export_id").references(() => payrollExports.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

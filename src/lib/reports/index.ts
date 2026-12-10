@@ -10,10 +10,13 @@ import { canView, expiryStatus } from "@/lib/documents";
 import { companyMappings, exportReadiness, payCategories } from "@/lib/payroll";
 import { STATUS_LABEL, formStatus } from "@/lib/forms/rules";
 import { EXPIRY, VERIFY } from "@/lib/documents/labels";
+import { MODULE_REPORTS, type ModuleReportType, isModuleReport, moduleReport } from "./modules";
+export { MODULE_REPORTS, isModuleReport };
 import { EARLY_WINDOW_MIN, LATE_GRACE_MIN, absences, lateArrivals, type ShiftRef } from "./shift-attendance";
 
-export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing" | "forms" | "payroll";
+export type ReportType = "timesheet" | "attendance" | "leave" | "labour" | "documents" | "late" | "absent" | "missing" | "forms" | "payroll" | ModuleReportType;
 export const REPORTS: Record<ReportType, { title: string; description: string }> = {
+  ...MODULE_REPORTS,
   timesheet: { title: "Timesheet", description: "Hours per employee, overtime and approval status for a pay period." },
   attendance: { title: "Attendance", description: "Each day's clock-in and clock-out with source and verification method." },
   leave: { title: "Leave", description: "Leave requests in a pay period with type, hours and decision." },
@@ -53,6 +56,7 @@ export async function periodOptions(tx: Tx, tenantId: string) {
 /** Build a report. The caller's tenant scope (RLS) limits it to what that user's workspace holds. */
 export async function runReport(tx: Tx, tenantId: string, type: ReportType, f: ReportFilters, viewer: ReportViewer = { role: "manager" }): Promise<Report> {
   if (type === "documents") return documentsReport(tx, f, viewer);
+  if (isModuleReport(type)) return moduleReport(tx, tenantId, type, f);
   const siteId = uuid(f.site);
   const employeeId = uuid(f.employee);
   const ts = await periodTimesheets(tx, tenantId, { period: f.period, siteId });
