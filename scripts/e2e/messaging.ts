@@ -72,6 +72,8 @@ async function main() {
     await go(sarah, "/me/messages");
     t = await text(sarah);
     expect(t.includes(announce) && t.includes("New"), "Staff see the announcement as new");
+    const sideCount = await sarah.evaluate(() => [...document.querySelectorAll("aside nav a")].find((a) => a.getAttribute("href") === "/me/messages")?.textContent ?? "");
+    expect(/\d/.test(sideCount), "The sidebar shows how many conversations are unread");
     await shot(sarah, "inbox");
     await openFirst(sarah, announce);
     t = await text(sarah);
@@ -80,6 +82,9 @@ async function main() {
     await openFirst(asad, announce);
     t = await text(asad);
     expect(/Read by [1-9]\d* of/.test(t), "The sender sees who has read it");
+    await go(sarah, "/me/messages");
+    const afterRead = await sarah.evaluate(() => [...document.querySelectorAll("aside nav a")].find((a) => a.getAttribute("href") === "/me/messages")?.textContent ?? "");
+    expect(!/\d/.test(afterRead), "Reading the announcement clears its unread count");
 
     // Direct message and reply.
     await go(sarah, "/me/messages");

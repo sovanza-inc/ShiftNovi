@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import { conversationMembers, conversations, employees, memberships, messages, teams, tenants, users } from "@/db/schema";
 import { notify } from "@/lib/notifications";
@@ -28,6 +28,16 @@ export async function people(tx: Tx, selfUserId: string, onlyManagers = false): 
 export async function roleOf(tx: Tx, userId: string): Promise<Role | null> {
   const [m] = await tx.select({ role: memberships.role }).from(memberships).where(eq(memberships.userId, userId));
   return m?.role ?? null;
+}
+
+/** How many of my conversations have something I haven't read (for the sidebar). */
+export async function unreadConversations(tx: Tx, userId: string) {
+  const [row] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(conversationMembers)
+    .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+    .where(and(eq(conversationMembers.userId, userId), sql`(${conversationMembers.lastReadAt} is null or ${conversations.lastMessageAt} > ${conversationMembers.lastReadAt})`));
+  return row?.n ?? 0;
 }
 
 /** Conversations I'm in, newest first, with a one-line preview and whether anything is unread. */

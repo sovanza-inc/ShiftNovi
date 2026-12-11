@@ -1,6 +1,6 @@
 import type { Role } from "@/lib/auth/session";
 
-export type NavItem = { key: string; href: string; label: string; icon: string; count?: "exceptions" | "leave"; optional?: boolean };
+export type NavItem = { key: string; href: string; label: string; icon: string; count?: "exceptions" | "leave" | "messages"; optional?: boolean };
 export type NavGroup = { label: string; items: NavItem[] };
 
 /** Plans from the lead's spec (Dec 2026). Older workspaces on "growth" behave like ZKTeco + Mobile. */
@@ -34,7 +34,7 @@ const MODULES: Module[] = [
   { key: "mobile-apps", group: "Operations", href: "/mobile-apps", label: "Mobile Apps", icon: "scan", plans: ["mobile", "zkteco"], built: true, role: "admin", optional: true },
   { key: "nfc-tags", group: "Operations", href: "/nfc-tags", label: "NFC Tags", icon: "cpu", plans: ["nfc"], built: false, role: "admin", optional: true },
   { key: "visitors", group: "Operations", href: "/visitors", label: "Visitors", icon: "user", plans: ["zkteco"], built: true, role: "manager", optional: true },
-  { key: "messaging", group: "Admin", href: "/messaging", label: "Messaging", icon: "message", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
+  { key: "messaging", group: "Admin", href: "/messaging", label: "Messaging", icon: "message", count: "messages", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "tasks", group: "Admin", href: "/tasks", label: "Tasks", icon: "tasks", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "forms", group: "Admin", href: "/forms", label: "Forms", icon: "file", plans: ["mobile", "zkteco"], built: true, role: "manager", optional: true },
   { key: "reports", group: "Insights", href: "/reports", label: "Reports", icon: "chart", built: true, role: "manager", optional: true },
@@ -93,7 +93,7 @@ const employee: NavGroup[] = [
       { key: "mileage", href: "/me/mileage", label: "My mileage", icon: "map-pin" },
       { key: "production", href: "/me/production", label: "My production", icon: "factory" },
       { key: "tasks", href: "/me/tasks", label: "My tasks", icon: "tasks" },
-      { key: "messaging", href: "/me/messages", label: "Messages", icon: "message" },
+      { key: "messaging", href: "/me/messages", label: "Messages", icon: "message", count: "messages" },
       { key: "profile", href: "/me/profile", label: "Profile & privacy", icon: "user" },
       { key: "help", href: "/me/help", label: "Help assistant", icon: "sparkles" },
     ],

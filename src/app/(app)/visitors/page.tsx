@@ -1,4 +1,5 @@
 import { UserRound } from "lucide-react";
+import Link from "next/link";
 import { ActionForm, Badge, buttonClass, Card, CardHeader, EmptyState, Field, fieldClass, Kpi, PageHeader, Table, Td, Th, THead, Tr } from "@/components/ui";
 import { withTenant } from "@/db";
 import { requireRole } from "@/lib/auth/session";
@@ -50,6 +51,11 @@ export default async function VisitorsPage() {
               <form action={moveVisitor.bind(null, v.id, "check_out")}>
                 <button className={buttonClass.primary}>Check out</button>
               </form>
+            )}
+            {(v.status === "expected" || v.status === "checked_in") && (
+              <Link href={`/visitors/${v.id}/badge`} className={buttonClass.secondary}>
+                Badge
+              </Link>
             )}
             {canCancel(v.status) && (
               <form action={moveVisitor.bind(null, v.id, "cancel")}>

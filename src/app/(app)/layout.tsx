@@ -7,6 +7,7 @@ import { UserFooter } from "@/components/shell/user-footer";
 import { sequential, withTenant } from "@/db";
 import { employees, sites, subscriptions, tenants, users } from "@/db/schema";
 import { accountMenu, employeeNav, planOf, staffNav } from "@/lib/nav";
+import { unreadConversations } from "@/lib/chat";
 import { unreadCount } from "@/lib/notifications";
 import { getContext } from "@/lib/auth/session";
 import { getOverview } from "@/lib/attendance/workforce";
@@ -36,17 +37,19 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const isStaff = active.role !== "employee";
 
   if (!isStaff) {
-    const [[me], unread, [t]] = await withTenant(active.tenantId, (tx) =>
+    const [[me], unread, [t], messages] = await withTenant(active.tenantId, (tx) =>
       sequential([
         tx.select({ photoUrl: employees.photoUrl, site: sites.name }).from(employees).leftJoin(sites, eq(sites.id, employees.siteId)).where(eq(employees.userId, user.id)),
         unreadCount(tx, user.id),
         tx.select({ planCode: tenants.planCode }).from(tenants).where(eq(tenants.id, active.tenantId)),
+        unreadConversations(tx, user.id),
       ]),
     );
     return (
       <AppFrame
         sidebar={{
           groups: employeeNav(planOf(t?.planCode)),
+          counts: { messages },
           workspace: { name: shortName(active.tenantName), subtitle: me?.site ? `${me.site} · Employee` : "Employee" },
           footer: <UserFooter name={user.name} subtitle={me?.site ? `Employee · ${me.site}` : "Employee"} photoUrl={me?.photoUrl ?? user.photoUrl} />,
         }}
@@ -57,7 +60,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const [overview, [unread, [t], [u], [sub]]] = await Promise.all([
+  const [overview, [unread, [t], [u], [sub], messages]] = await Promise.all([
     getOverview(active.tenantId),
     withTenant(active.tenantId, (tx) =>
       sequential([
@@ -65,6 +68,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         tx.select({ planCode: tenants.planCode }).from(tenants).where(eq(tenants.id, active.tenantId)),
         tx.select({ hiddenNav: users.hiddenNav }).from(users).where(eq(users.id, user.id)),
         tx.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.tenantId, active.tenantId)),
+        unreadConversations(tx, user.id),
       ]),
     ),
   ]);
@@ -76,7 +80,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         groups: staffNav(active.role, planOf(t?.planCode), u?.hiddenNav ?? []),
         customiseHref: "/settings/sidebar",
         workspace: { name: shortName(active.tenantName), subtitle: `All sites · ${active.role === "admin" ? "Admin" : "Manager"}` },
-        counts: { exceptions: overview.exceptions.length, leave: overview.pendingLeave },
+        counts: { exceptions: overview.exceptions.length, leave: overview.pendingLeave, messages },
         footer: <UserFooter name={user.name} subtitle={roleTitle[active.role]} photoUrl={user.photoUrl} />,
       }}
       topBar={{ periodLabel: overview.period.label, sites: overview.sites, bellHref: "/notifications", unread, account: { name: user.name, photoUrl: user.photoUrl, items: accountMenu(active.role) } }}

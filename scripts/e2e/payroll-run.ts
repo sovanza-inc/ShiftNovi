@@ -133,6 +133,13 @@ async function main() {
     await press(asad, "Check in");
     expect((await text(asad)).includes("On site"), "The visitor can be checked in");
     await shot(asad, "visitors");
+    await go(asad, "/visitors");
+    const badge = await asad.evaluate(() => document.querySelector<HTMLAnchorElement>('a[href$="/badge"]')?.getAttribute("href"));
+    expect(!!badge, "A visitor on site has a Badge link");
+    await go(asad, badge!);
+    t = await text(asad);
+    expect(t.includes("VISITOR") && t.includes(visitor) && t.includes("Print"), "The visitor badge shows their name and can be printed");
+    await go(asad, "/visitors");
     await press(asad, "Check out");
     t = await text(asad);
     expect(t.includes("Left") && t.includes(visitor), "The visitor can be checked out");

@@ -62,7 +62,7 @@ const icons: Record<string, LucideIcon> = {
 export type SidebarProps = {
   groups: NavGroup[];
   workspace: { name: string; subtitle: string };
-  counts?: { exceptions?: number; leave?: number };
+  counts?: { exceptions?: number; leave?: number; messages?: number };
   footer: React.ReactNode;
   /** "Customise Sidebar" link, fixed under the groups (staff only). */
   customiseHref?: string;
