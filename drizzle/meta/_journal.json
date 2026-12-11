@@ -386,6 +386,20 @@
       "when": 1796939031137,
       "tag": "0054_pay_rates_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797006147769,
+      "tag": "0055_message_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797006151969,
+      "tag": "0056_message_attachments_rls",
+      "breakpoints": true
     }
   ]
 }

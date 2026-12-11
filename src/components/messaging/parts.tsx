@@ -1,4 +1,4 @@
-import { Megaphone, MessageSquare, Users } from "lucide-react";
+import { Megaphone, MessageSquare, Paperclip, Users } from "lucide-react";
 import Link from "next/link";
 import { Badge, Card, CardHeader, EmptyState } from "@/components/ui";
 import { fmtDateTime, fmtShortDate } from "@/lib/format";
@@ -37,7 +37,7 @@ export function ConversationList({ rows, base }: { rows: ConversationRow[]; base
   );
 }
 
-type ThreadMessage = { id: string; body: string; at: Date; senderId: string | null; sender: string | null };
+type ThreadMessage = { id: string; body: string; at: Date; senderId: string | null; sender: string | null; attachments?: { id: string; name: string }[] };
 
 /** The messages in one conversation, mine on the right. */
 export function MessageList({ items, me }: { items: ThreadMessage[]; me: string }) {
@@ -51,6 +51,15 @@ export function MessageList({ items, me }: { items: ThreadMessage[]; me: string 
               {mine ? "You" : (m.sender ?? "Former member")} · {fmtDateTime(m.at)}
             </span>
             <span className={`max-w-[85%] rounded-lg px-3 py-2 text-[13px] whitespace-pre-line ${mine ? "bg-primary text-white" : "bg-pale text-ink"}`}>{m.body}</span>
+            {m.attachments && m.attachments.length > 0 && (
+              <span className="mt-1 flex max-w-[85%] flex-wrap gap-1.5">
+                {m.attachments.map((a) => (
+                  <a key={a.id} href={`/message-files/${a.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-1 text-[11px] text-ink hover:bg-pale">
+                    <Paperclip className="size-3" aria-hidden /> {a.name}
+                  </a>
+                ))}
+              </span>
+            )}
           </li>
         );
       })}

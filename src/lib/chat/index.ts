@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
-import { conversationMembers, conversations, employees, memberships, messages, teams, tenants, users } from "@/db/schema";
+import { conversationMembers, conversations, employees, memberships, messageAttachments, messages, teams, tenants, users } from "@/db/schema";
 import { notify } from "@/lib/notifications";
 import { type ConversationKind, isUnread, preview, type Role, withPolicy } from "./rules";
 
@@ -85,13 +85,15 @@ export async function openThread(tx: Tx, conversationId: string, userId: string)
     .leftJoin(teams, eq(teams.id, conversations.teamId))
     .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)));
   if (!m) return null;
-  const msgs = await tx
+  const rows = await tx
     .select({ id: messages.id, body: messages.body, at: messages.createdAt, senderId: messages.senderUserId, sender: users.name })
     .from(messages)
     .leftJoin(users, eq(users.id, messages.senderUserId))
     .where(eq(messages.conversationId, conversationId))
     .orderBy(asc(messages.createdAt))
     .limit(500);
+  const files = rows.length ? await tx.select({ id: messageAttachments.id, messageId: messageAttachments.messageId, name: messageAttachments.name }).from(messageAttachments).where(inArray(messageAttachments.messageId, rows.map((r) => r.id))) : [];
+  const msgs = rows.map((r) => ({ ...r, attachments: files.filter((f) => f.messageId === r.id).map((f) => ({ id: f.id, name: f.name })) }));
   const members = await tx
     .select({ userId: conversationMembers.userId, name: users.name, lastReadAt: conversationMembers.lastReadAt })
     .from(conversationMembers)
@@ -109,7 +111,7 @@ export async function openThread(tx: Tx, conversationId: string, userId: string)
 /** Add a message, move the conversation to the top, mark it read for the sender and notify everyone else. */
 export async function addMessage(tx: Tx, tenantId: string, c: { id: string; title: string }, senderUserId: string, senderName: string, body: string) {
   const now = new Date();
-  await tx.insert(messages).values({ tenantId, conversationId: c.id, senderUserId, body });
+  const [msg] = await tx.insert(messages).values({ tenantId, conversationId: c.id, senderUserId, body }).returning({ id: messages.id });
   await tx.update(conversations).set({ lastMessageAt: now }).where(eq(conversations.id, c.id));
   await tx
     .update(conversationMembers)
@@ -125,6 +127,7 @@ export async function addMessage(tx: Tx, tenantId: string, c: { id: string; titl
     if (ids.length)
       await notify(tx, tenantId, { userIds: ids }, { kind: "account", title: `${senderName}: ${c.title}`, detail: preview(body, 140), href: staff ? `/me/messages/${c.id}` : `/messaging/${c.id}` });
   }
+  return msg.id;
 }
 
 /** Active people in a team who have a login. */

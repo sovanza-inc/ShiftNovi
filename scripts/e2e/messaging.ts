@@ -3,7 +3,9 @@
 import { config } from "dotenv";
 import { Client } from "pg";
 import type { Page } from "puppeteer-core";
-import { expect, go, launch, run, screenshots, session, settle, text } from "./helpers";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, go, launch, OUT, run, screenshots, session, settle, text } from "./helpers";
 
 config({ path: ".env.local", quiet: true });
 const shot = screenshots("msg");
@@ -108,6 +110,29 @@ async function main() {
     t = await text(sarah);
     expect(t.includes(reply), "Staff see the reply");
     await shot(sarah, "thread");
+
+    // Attachments: a file with a reply, visible to the conversation only.
+    const pdf = join(OUT, `msg-${Date.now()}.pdf`);
+    writeFileSync(pdf, "%PDF-1.4\n%%EOF\n");
+    await sarah.evaluate(SET("body", "Here is the form you asked for"));
+    await (await sarah.$('main input[type="file"][name="files"]'))!.uploadFile(pdf);
+    await Promise.all([nav(sarah), sarah.evaluate(CLICK("Send"))]);
+    const link = await sarah.evaluate(() => document.querySelector<HTMLAnchorElement>('main a[href^="/message-files/"]')?.getAttribute("href"));
+    expect(!!link, "A message can carry an attached file");
+    await go(asad, "/messaging");
+    await openFirst(asad, "Sarah Nguyen");
+    const statusOf = (page: Page, u: string) => page.evaluate(async (x) => (await fetch(x)).status, u);
+    expect((await statusOf(asad, link!)) === 200, "The other person in the conversation can open the attachment");
+    const priya = await session(browser, "priya@acmecleaning.com.au");
+    expect((await statusOf(priya, link!)) === 404, "Someone outside the conversation can't open it");
+    const bad = join(OUT, `msg-${Date.now()}.exe`);
+    writeFileSync(bad, "MZ not allowed");
+    await go(sarah, "/me/messages");
+    await openFirst(sarah, "Asad Khan");
+    await sarah.evaluate(SET("body", "Bad file"));
+    await (await sarah.$('main input[type="file"][name="files"]'))!.uploadFile(bad);
+    await Promise.all([nav(sarah), sarah.evaluate(CLICK("Send"))]);
+    expect((await text(sarah)).includes("Upload a PDF, JPG, PNG, HEIC, DOCX or XLSX file."), "A file of a disallowed type is refused and nothing is sent");
     await sarah.evaluate(SET("body", "   "));
     await Promise.all([nav(sarah), sarah.evaluate(CLICK("Send"))]);
     expect((await text(sarah)).includes("Write a message first"), "An empty message is refused");

@@ -5,11 +5,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionFormState } from "@/components/ui";
 import { withTenant } from "@/db";
-import { auditLog, conversationMembers, conversations, employees, memberships, teams, tenants } from "@/db/schema";
+import { auditLog, conversationMembers, conversations, employees, messageAttachments, memberships, teams, tenants } from "@/db/schema";
 import { requireRole } from "@/lib/auth/session";
 import { addMessage, canSend, canStartDirect, directKey, isManager, messagingPolicy, parseAnnouncement, parseAudience, parseBody, parsePolicy, roleOf, teamKey, teamUserIds } from "@/lib/chat";
+import { storeDocumentFile } from "@/lib/documents";
 import { requireModule } from "@/lib/modules";
 
+const MAX_FILES = 3;
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 const base = (isMgr: boolean) => (isMgr ? "/messaging" : "/me/messages");
 const refresh = () => {
@@ -53,6 +55,9 @@ export async function postMessage(conversationId: string, form: FormData) {
   const home = base(isManager(active.role));
   const body = parseBody(str(form, "body"));
   if ("error" in body) redirect(`${home}/${conversationId}?error=${encodeURIComponent(body.error)}`);
+  const attached = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (attached.length > MAX_FILES) redirect(`${home}/${conversationId}?error=${encodeURIComponent(`Attach up to ${MAX_FILES} files per message.`)}`);
+  let fileError: string | null = null;
   const ok = await withTenant(active.tenantId, async (tx) => {
     const [c] = await tx
       .select({ id: conversations.id, kind: conversations.kind, title: conversations.title })
@@ -62,11 +67,22 @@ export async function postMessage(conversationId: string, form: FormData) {
     if (!c) return false;
     const policy = await messagingPolicy(tx, active.tenantId);
     if (!canSend(c.kind, active.role, policy)) return false;
-    await addMessage(tx, active.tenantId, { id: c.id, title: c.kind === "team" ? "Team chat" : "New message" }, user.id, user.name, body.value);
+    // Store the files first: one that is refused (type, size) stops the whole message, so nothing is half-sent.
+    const stored = [];
+    for (const f of attached) {
+      const s = await storeDocumentFile(tx, active.tenantId, user.id, f);
+      if ("error" in s) {
+        fileError = s.error;
+        return false;
+      }
+      stored.push(s);
+    }
+    const id = await addMessage(tx, active.tenantId, { id: c.id, title: c.kind === "team" ? "Team chat" : "New message" }, user.id, user.name, body.value);
+    if (stored.length) await tx.insert(messageAttachments).values(stored.map((s) => ({ tenantId: active.tenantId, messageId: id, fileId: s.fileId, name: s.filename })));
     return true;
   });
   refresh();
-  redirect(`${home}/${conversationId}${ok ? "" : `?error=${encodeURIComponent("You can't send messages in this conversation.")}`}`);
+  redirect(`${home}/${conversationId}${ok ? "" : `?error=${encodeURIComponent(fileError ?? "You can't send messages in this conversation.")}`}`);
 }
 
 /** Managers and admins: post a read-only announcement to everyone or to a team. */

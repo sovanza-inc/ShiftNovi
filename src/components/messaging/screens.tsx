@@ -159,6 +159,10 @@ export async function ThreadScreen({ who, id, sent, error }: { who: Who; id: str
           {d.send ? (
             <form action={postMessage.bind(null, id)} className="grid gap-3">
               <textarea name="body" rows={3} maxLength={MAX_BODY} aria-label="Message" placeholder="Write a message…" className={textareaClass} />
+              <label className="grid gap-1 text-[11px] text-subtle">
+                Attach files (optional, up to 3; PDF, image, Word or Excel, 10 MB each)
+                <input name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.docx,.xlsx" className="text-xs text-ink file:mr-2 file:rounded-md file:border file:border-line file:bg-white file:px-2 file:py-1" />
+              </label>
               <div>
                 <button className={buttonClass.primary}>Send</button>
               </div>

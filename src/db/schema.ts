@@ -1155,6 +1155,19 @@ export const conversationMembers = pgTable(
   (t) => [uniqueIndex("conversation_members_uq").on(t.conversationId, t.userId), index("conversation_members_user_idx").on(t.tenantId, t.userId)],
 );
 
+export const messageAttachments = pgTable("message_attachments", {
+  id: id(),
+  tenantId: tenantId(),
+  messageId: uuid("message_id")
+    .notNull()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  fileId: uuid("file_id")
+    .notNull()
+    .references(() => files.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
 export const messages = pgTable(
   "messages",
   {
