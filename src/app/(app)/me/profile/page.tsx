@@ -71,7 +71,7 @@ export default async function ProfilePage() {
             <p className="flex items-center gap-2 font-semibold">
               <ShieldCheck className="size-4" /> {login.mfa ? "Your account is protected" : "Two-step verification is off"}
             </p>
-            <p className="mt-1">{login.mfa ? "Two-step verification is on." : "Two-step sign-in with an authenticator app is coming soon."}</p>
+            <p className="mt-1">{login.mfa ? "Two-step verification is on (authenticator app, text message or email code)." : "Two-step sign-in is required for workspace admins. It isn't required for your role."}</p>
           </div>
         </Card>
 
